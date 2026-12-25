@@ -1,0 +1,106 @@
+import { useMemo, useState } from 'react'
+import { Search, X } from 'lucide-react'
+import { MUSCLE_FILTERS } from '../constants'
+import type { Exercise, MuscleGroup, ProgressionSuggestion } from '../types'
+
+interface AddExerciseModalProps {
+  exercises: Exercise[]
+  suggestions: Record<string, ProgressionSuggestion>
+  onSelectExercise: (exercise: Exercise) => void
+  onClose: () => void
+}
+
+export function AddExerciseModal({
+  exercises,
+  suggestions,
+  onSelectExercise,
+  onClose,
+}: AddExerciseModalProps) {
+  const [pickerMuscle, setPickerMuscle] = useState<'all' | MuscleGroup>('all')
+  const [pickerQuery, setPickerQuery] = useState('')
+
+  const filteredPickerExercises = useMemo(() => {
+    const query = pickerQuery.trim().toLowerCase()
+    return exercises.filter((ex) => {
+      if (pickerMuscle !== 'all' && ex.primaryMuscle !== pickerMuscle) return false
+      if (query && !ex.name.toLowerCase().includes(query)) return false
+      return true
+    })
+  }, [exercises, pickerMuscle, pickerQuery])
+
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Add exercise">
+      <div className="modal-sheet">
+        <div className="modal-header">
+          <h3 className="modal-title">Add Exercise</h3>
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon-sm"
+            aria-label="Close add exercise picker"
+            onClick={onClose}
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div style={{ position: 'relative' }}>
+          <Search
+            size={16}
+            style={{
+              position: 'absolute',
+              left: 12,
+              top: '50%',
+              transform: 'translateY(-50%)',
+              color: 'var(--text-muted)',
+            }}
+          />
+          <input
+            type="text"
+            className="text-input"
+            style={{ paddingLeft: 36 }}
+            placeholder="Search exercises (optional)..."
+            value={pickerQuery}
+            onChange={(e) => setPickerQuery(e.target.value)}
+          />
+        </div>
+
+        <div className="filter-strip" style={{ marginBottom: 0 }}>
+          {MUSCLE_FILTERS.map((filter) => (
+            <button
+              key={filter.value}
+              type="button"
+              className={`pill-btn ${pickerMuscle === filter.value ? 'is-active' : ''}`}
+              onClick={() => setPickerMuscle(filter.value)}
+            >
+              {filter.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="picker-list">
+          {filteredPickerExercises.map((ex) => {
+            const suggestion = suggestions[ex.id]
+            return (
+              <button
+                key={ex.id}
+                type="button"
+                className="picker-row-btn"
+                onClick={() => onSelectExercise(ex)}
+              >
+                <div className="picker-row-main">
+                  <span className="picker-row-name">{ex.name}</span>
+                  <span className="picker-row-sub">
+                    {ex.primaryMuscle} • {ex.equipment}
+                  </span>
+                </div>
+                <span className="routine-exercise-hint">
+                  {suggestion ? suggestion.headline : `${ex.defaultProgression.defaultStartKg} kg`}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}

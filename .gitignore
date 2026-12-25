@@ -1,0 +1,29 @@
+# Dependencies & builds
+node_modules/
+dist/
+dist-ssr/
+target/
+
+# Logs & local env
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.local
+
+# Local app autosaves & temp files
+*.tmp
+ironpulse-kg-save.json
+
+# Editor & OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

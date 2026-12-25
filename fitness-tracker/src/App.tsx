@@ -1,0 +1,416 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Play } from 'lucide-react'
+import { BottomNavBar } from './components/BottomNavBar'
+import { RestTimerBar, type RestTimerState } from './components/RestTimerBar'
+import { WorkoutConflictModal } from './components/WorkoutConflictModal'
+import {
+  exportBackupJson,
+  exportNutritionCsv,
+  exportWorkoutsCsv,
+  importBackupJson,
+} from './core/backup'
+import { toISODate } from './core/date'
+import { clearSampleHistory, db, seedDatabaseIfEmpty } from './core/db'
+import type { AppTab } from './core/types'
+import { NutritionModuleView } from './modules/nutrition/NutritionModuleView'
+import { useNutritionStore } from './modules/nutrition/hooks'
+import { summarizeDailyNutrition } from './modules/nutrition/nutritionMath'
+import { ActiveWorkoutView } from './modules/workouts/components/ActiveWorkoutView'
+import { ExercisesView } from './modules/workouts/components/ExercisesView'
+import { HistoryView } from './modules/workouts/components/HistoryView'
+import { TrainHomeView } from './modules/workouts/components/TrainHomeView'
+import {
+  buildDraftFromRoutine,
+  buildFreestyleDraft,
+  uncheckDraftSet,
+} from './modules/workouts/draftActions'
+import { useWorkoutStore } from './modules/workouts/hooks'
+import type {
+  ActiveWorkoutDraft,
+  Exercise,
+  ProgressionRule,
+  RoutineTemplate,
+  WorkoutSession,
+} from './modules/workouts/types'
+
+export function App() {
+  const [seeded, setSeeded] = useState(false)
+  const [activeTab, setActiveTab] = useState<AppTab>('train')
+  const [showActiveWorkout, setShowActiveWorkout] = useState(false)
+  const [pendingRoutineReplace, setPendingRoutineReplace] = useState<RoutineTemplate | null>(null)
+  const [restTimer, setRestTimer] = useState<RestTimerState | null>(null)
+  const [toastMsg, setToastMsg] = useState<string | null>(null)
+  const [todayDate] = useState(() => toISODate(Date.now()))
+
+  const store = useWorkoutStore()
+  const nutrition = useNutritionStore()
+
+  const todayNutritionSummary = useMemo(() => {
+    const todayEntries = nutrition.entriesByDate[todayDate] ?? []
+    const summary = summarizeDailyNutrition(
+      todayEntries,
+      nutrition.targets,
+      nutrition.hydrationByDate[todayDate] ?? 0,
+    )
+    return {
+      calories: summary.totalCalories,
+      targetCalories: nutrition.targets.calories,
+      proteinG: summary.proteinG,
+      targetProteinG: nutrition.targets.proteinG,
+    }
+  }, [nutrition.entriesByDate, nutrition.targets, nutrition.hydrationByDate, todayDate])
+
+  useEffect(() => {
+    void seedDatabaseIfEmpty().then(() => setSeeded(true))
+  }, [])
+
+  useEffect(() => {
+    if (!toastMsg) return
+    const timer = window.setTimeout(() => setToastMsg(null), 3200)
+    return () => window.clearTimeout(timer)
+  }, [toastMsg])
+
+  const isRestCounting = Boolean(restTimer && restTimer.secondsLeft > 0)
+
+  useEffect(() => {
+    if (!isRestCounting) return
+    const interval = window.setInterval(() => {
+      setRestTimer((prev) => {
+        if (!prev) return null
+        if (prev.secondsLeft <= 1) {
+          try {
+            navigator.vibrate?.([40, 40, 40])
+          } catch {
+            // Ignore when unsupported
+          }
+          return { ...prev, secondsLeft: 0 }
+        }
+        return { ...prev, secondsLeft: prev.secondsLeft - 1 }
+      })
+    }, 1000)
+    return () => window.clearInterval(interval)
+  }, [isRestCounting])
+
+  const notify = (message: string) => setToastMsg(message)
+
+  const createDraftFromRoutine = async (routine: RoutineTemplate) => {
+    const draft = buildDraftFromRoutine(routine, store.exerciseMap, store.suggestions)
+    await db.activeDraft.put(draft)
+    setShowActiveWorkout(true)
+    setActiveTab('train')
+  }
+
+  const handleStartRoutine = async (routine: RoutineTemplate) => {
+    const existing = store.activeDraft
+    const hasCompletedSets = Boolean(
+      existing?.exercises.some((e) => e.sets.some((s) => s.completed)),
+    )
+    if (existing && hasCompletedSets) {
+      setPendingRoutineReplace(routine)
+      return
+    }
+    await createDraftFromRoutine(routine)
+  }
+
+  const handleStartEmptyWorkout = async () => {
+    const draft = buildFreestyleDraft(store.exercises[0], store.suggestions)
+    await db.activeDraft.put(draft)
+    setShowActiveWorkout(true)
+    setActiveTab('train')
+  }
+
+  const handleUpdateDraft = async (updated: ActiveWorkoutDraft) => {
+    await db.activeDraft.put(updated)
+  }
+
+  const handleFinishWorkout = async (notes?: string) => {
+    const draft = store.activeDraft
+    if (!draft) return
+
+    const completedAt = Date.now()
+    const session: WorkoutSession = {
+      id: draft.sessionId,
+      date: toISODate(draft.startedAt),
+      routineId: draft.routineId,
+      routineName: draft.routineName,
+      startedAt: draft.startedAt,
+      completedAt,
+      notes,
+    }
+
+    const allSets = draft.exercises.flatMap((entry) => entry.sets)
+    const completedCount = allSets.filter((s) => s.completed).length
+
+    await db.transaction('rw', [db.sessions, db.sets, db.activeDraft], async () => {
+      if (completedCount > 0) {
+        await db.sessions.put(session)
+        await db.sets.bulkPut(allSets)
+      }
+      await db.activeDraft.delete('current')
+    })
+
+    setRestTimer(null)
+    setShowActiveWorkout(false)
+    setActiveTab('history')
+    notify(
+      completedCount > 0
+        ? `Saved ${draft.routineName} (${completedCount} sets logged)`
+        : 'Empty workout closed',
+    )
+  }
+
+  const handleDiscardWorkout = async () => {
+    await db.activeDraft.delete('current')
+    setRestTimer(null)
+    setShowActiveWorkout(false)
+    setActiveTab('train')
+    notify('Workout discarded')
+  }
+
+  const handleUndoLastSet = async () => {
+    const draft = store.activeDraft
+    const target = restTimer?.lastLogged
+    if (!draft || !target) {
+      setRestTimer(null)
+      return
+    }
+    await db.activeDraft.put(uncheckDraftSet(draft, target.exerciseId, target.setId))
+    setRestTimer(null)
+    notify('Last logged set unchecked')
+  }
+
+  const handleAttachMedia = async (exerciseId: string, url: string, type: 'image' | 'gif') => {
+    const ex = store.exerciseMap.get(exerciseId)
+    if (!ex) return
+    const existingSvg = ex.media.filter((m) => m.type === 'svg')
+    await db.exercises.update(exerciseId, {
+      media: [{ type, src: url, caption: ex.name }, ...existingSvg],
+    })
+    notify(`Updated visual guide for ${ex.name}`)
+  }
+
+  const handleUpdateRule = async (exerciseId: string, rule: ProgressionRule) => {
+    await db.exercises.update(exerciseId, { defaultProgression: rule })
+  }
+
+  const handleCreateExercise = async (exercise: Exercise) => {
+    await db.exercises.put(exercise)
+    notify(`Added ${exercise.name}`)
+  }
+
+  const handleSaveRoutine = async (routine: RoutineTemplate) => {
+    await db.routines.put(routine)
+    notify(`Saved routine "${routine.name}"`)
+  }
+
+  const handleDeleteRoutine = async (routineId: string) => {
+    await db.routines.delete(routineId)
+    notify('Routine removed')
+  }
+
+  const handleDeleteSession = async (sessionId: string) => {
+    await db.transaction('rw', [db.sessions, db.sets], async () => {
+      await db.sets.where('sessionId').equals(sessionId).delete()
+      await db.sessions.delete(sessionId)
+    })
+    notify('Workout session deleted')
+  }
+
+  const handleClearSample = async () => {
+    const removed = await clearSampleHistory()
+    notify(removed > 0 ? 'Sample history cleared' : 'No sample logs found')
+  }
+
+  const handleImportBackup = async (file: File, mode: 'replace' | 'merge' = 'replace') => {
+    try {
+      const counts = await importBackupJson(file, mode)
+      const verb = mode === 'merge' ? 'Merged' : 'Replaced save with'
+      notify(
+        `${verb} ${counts.sessions} workouts, ${counts.sets} sets & ${counts.nutritionEntries} meals`,
+      )
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to import JSON backup')
+    }
+  }
+
+  const handleSelectTab = (tab: AppTab) => {
+    setActiveTab(tab)
+    if (tab !== 'train') {
+      setShowActiveWorkout(false)
+    }
+  }
+
+  const isViewingActiveWorkout =
+    activeTab === 'train' && showActiveWorkout && Boolean(store.activeDraft)
+
+  return (
+    <div className={`app-shell ${restTimer ? 'has-rest-timer' : ''}`}>
+      <header className="app-header">
+        <div className="app-header-inner">
+          <div className="brand-mark">
+            <img src="/icon.svg" alt="IronPulse kg logo" className="brand-icon" />
+            <span className="brand-name">
+              IronPulse
+              <span className="unit-tag">KG</span>
+            </span>
+          </div>
+
+          {store.activeDraft && !isViewingActiveWorkout && (
+            <button
+              type="button"
+              id="btn-header-resume"
+              className="btn btn-primary btn-sm"
+              onClick={() => {
+                setActiveTab('train')
+                setShowActiveWorkout(true)
+              }}
+            >
+              <Play size={14} /> Active Workout
+            </button>
+          )}
+        </div>
+      </header>
+
+      {toastMsg && (
+        <div className="toast-banner" role="status" aria-live="polite">
+          {toastMsg}
+        </div>
+      )}
+
+      <main className="main-container">
+        {!seeded || store.loading || nutrition.loading ? (
+          <div className="surface-card">
+            <p className="page-subtitle" style={{ margin: 0 }}>
+              Loading local workout database...
+            </p>
+          </div>
+        ) : isViewingActiveWorkout && store.activeDraft ? (
+          <ActiveWorkoutView
+            draft={store.activeDraft}
+            exercises={store.exercises}
+            exerciseMap={store.exerciseMap}
+            suggestions={store.suggestions}
+            completedSessions={store.sessions.filter((s) => Boolean(s.completedAt))}
+            setsBySessionId={store.setsBySessionId}
+            onUpdateDraft={handleUpdateDraft}
+            onFinishWorkout={handleFinishWorkout}
+            onDiscardWorkout={handleDiscardWorkout}
+            onAttachMedia={handleAttachMedia}
+            onNotifyPr={notify}
+            onStartRest={(seconds, exerciseName, lastLogged) =>
+              setRestTimer({ secondsLeft: seconds, exerciseName, lastLogged })
+            }
+          />
+        ) : activeTab === 'train' ? (
+          <TrainHomeView
+            routines={store.routines}
+            exercises={store.exercises}
+            exerciseMap={store.exerciseMap}
+            suggestions={store.suggestions}
+            activeDraft={store.activeDraft}
+            todayNutritionSummary={todayNutritionSummary}
+            onOpenFood={() => setActiveTab('food')}
+            onStartRoutine={handleStartRoutine}
+            onStartEmptyWorkout={handleStartEmptyWorkout}
+            onResumeDraft={() => setShowActiveWorkout(true)}
+            onSaveRoutine={handleSaveRoutine}
+            onDeleteRoutine={handleDeleteRoutine}
+          />
+        ) : activeTab === 'exercises' ? (
+          <ExercisesView
+            exercises={store.exercises}
+            suggestions={store.suggestions}
+            recordsByExercise={store.recordsByExercise}
+            onUpdateRule={handleUpdateRule}
+            onAttachMedia={handleAttachMedia}
+            onCreateExercise={handleCreateExercise}
+          />
+        ) : activeTab === 'history' ? (
+          <HistoryView
+            sessions={store.sessions}
+            setsBySessionId={store.setsBySessionId}
+            exercises={store.exercises}
+            exerciseMap={store.exerciseMap}
+            recordsByExercise={store.recordsByExercise}
+            prBySessionId={store.prBySessionId}
+            onExportJson={async () => {
+              await exportBackupJson()
+              notify('Exported unified JSON backup')
+            }}
+            onExportCsv={async () => {
+              await exportWorkoutsCsv()
+              notify('Exported workout CSV log (kg)')
+            }}
+            onExportNutritionCsv={async () => {
+              await exportNutritionCsv()
+              notify('Exported nutrition CSV log')
+            }}
+            onImportJson={handleImportBackup}
+            onClearSampleHistory={handleClearSample}
+            onDeleteSession={handleDeleteSession}
+          />
+        ) : (
+          <NutritionModuleView
+            nutrition={nutrition}
+            sessions={store.sessions}
+            setsBySessionId={store.setsBySessionId}
+            onGoToTrain={() => setActiveTab('train')}
+            onExportNutritionCsv={async () => {
+              await exportNutritionCsv()
+              notify('Exported nutrition CSV log')
+            }}
+            onNotify={notify}
+          />
+        )}
+      </main>
+
+      {restTimer && (
+        <RestTimerBar
+          timer={restTimer}
+          onSub15={() =>
+            setRestTimer((prev) =>
+              prev ? { ...prev, secondsLeft: Math.max(0, prev.secondsLeft - 15) } : null,
+            )
+          }
+          onAdd30={() =>
+            setRestTimer((prev) =>
+              prev ? { ...prev, secondsLeft: prev.secondsLeft + 30 } : null,
+            )
+          }
+          onUndoLastSet={() => void handleUndoLastSet()}
+          onSkip={() => setRestTimer(null)}
+        />
+      )}
+
+      {pendingRoutineReplace && (
+        <WorkoutConflictModal
+          currentRoutineName={store.activeDraft?.routineName}
+          pendingRoutine={pendingRoutineReplace}
+          onResumeCurrent={() => {
+            setPendingRoutineReplace(null)
+            setShowActiveWorkout(true)
+          }}
+          onConfirmReplace={(routine) => {
+            setPendingRoutineReplace(null)
+            void createDraftFromRoutine(routine)
+          }}
+          onClose={() => setPendingRoutineReplace(null)}
+        />
+      )}
+
+      <BottomNavBar
+        activeTab={activeTab}
+        onTrainClick={() => {
+          if (activeTab === 'train' && showActiveWorkout) {
+            setShowActiveWorkout(false)
+          } else {
+            setActiveTab('train')
+          }
+        }}
+        onSelectTab={handleSelectTab}
+      />
+    </div>
+  )
+}
+
+export default App
