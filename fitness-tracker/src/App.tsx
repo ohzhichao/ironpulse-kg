@@ -25,6 +25,7 @@ import {
   uncheckDraftSet,
 } from './modules/workouts/draftActions'
 import { useWorkoutStore } from './modules/workouts/hooks'
+import { prefetchExercise3DAssets } from './modules/workouts/talktofitCatalog'
 import type {
   ActiveWorkoutDraft,
   Exercise,
@@ -195,7 +196,12 @@ export function App() {
 
   const handleCreateExercise = async (exercise: Exercise) => {
     await db.exercises.put(exercise)
-    notify(`Added ${exercise.name}`)
+    if (exercise.talktofit) {
+      void prefetchExercise3DAssets(exercise.talktofit.id)
+      notify(`Added ${exercise.name} (caching 3D offline)`)
+    } else {
+      notify(`Added ${exercise.name}`)
+    }
   }
 
   const handleSaveRoutine = async (routine: RoutineTemplate) => {
@@ -248,7 +254,11 @@ export function App() {
       <header className="app-header">
         <div className="app-header-inner">
           <div className="brand-mark">
-            <img src="/icon.svg" alt="IronPulse kg logo" className="brand-icon" />
+            <img
+              src={`${import.meta.env.BASE_URL}icon.svg`}
+              alt="IronPulse kg logo"
+              className="brand-icon"
+            />
             <span className="brand-name">
               IronPulse
               <span className="unit-tag">KG</span>
@@ -296,6 +306,7 @@ export function App() {
             onFinishWorkout={handleFinishWorkout}
             onDiscardWorkout={handleDiscardWorkout}
             onAttachMedia={handleAttachMedia}
+            onCreateExercise={handleCreateExercise}
             onNotifyPr={notify}
             onStartRest={(seconds, exerciseName, lastLogged) =>
               setRestTimer({ secondsLeft: seconds, exerciseName, lastLogged })

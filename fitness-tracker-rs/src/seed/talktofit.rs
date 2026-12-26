@@ -287,7 +287,35 @@ pub fn build_combined_catalog_exercises(starters: Vec<Exercise>) -> Vec<Exercise
     out
 }
 
-pub fn hydrate_missing_catalog_exercises(existing: &mut Vec<Exercise>, catalog: &[Exercise]) {
+pub fn enriched_starter_exercises(mut starters: Vec<Exercise>) -> Vec<Exercise> {
+    let entries: Vec<RawTalktoFitEntry> =
+        serde_json::from_str(RAW_TALKTOFIT_CATALOG).expect("valid TalktoFit catalog.json");
+    let by_ttf_id: HashMap<&str, &RawTalktoFitEntry> =
+        entries.iter().map(|e| (e.id.as_str(), e)).collect();
+
+    for ex in &mut starters {
+        if let Some(mapped_id) = starter_mapping(&ex.id) {
+            if let Some(entry) = by_ttf_id.get(mapped_id) {
+                ex.talktofit = Some(TalktoFitExerciseRef {
+                    id: entry.id.clone(),
+                    muscles: entry.muscles.clone(),
+                    mistakes: entry.mistakes.clone(),
+                });
+            }
+        }
+    }
+
+    starters
+}
+
+pub fn cached_full_catalog() -> &'static [Exercise] {
+    static FULL_CATALOG: std::sync::OnceLock<Vec<Exercise>> = std::sync::OnceLock::new();
+    FULL_CATALOG
+        .get_or_init(|| build_combined_catalog_exercises(crate::seed::starter_exercises()))
+        .as_slice()
+}
+
+pub fn backfill_talktofit_metadata(existing: &mut [Exercise], catalog: &[Exercise]) {
     let by_catalog_id: HashMap<&str, &Exercise> =
         catalog.iter().map(|e| (e.id.as_str(), e)).collect();
 
@@ -300,13 +328,6 @@ pub fn hydrate_missing_catalog_exercises(existing: &mut Vec<Exercise>, catalog: 
             }
         }
     }
-
-    let existing_ids: HashSet<String> = existing.iter().map(|e| e.id.clone()).collect();
-    for cat in catalog {
-        if !existing_ids.contains(&cat.id) {
-            existing.push(cat.clone());
-        }
-    }
 }
 
 #[cfg(test)]
@@ -315,8 +336,12 @@ mod tests {
     use crate::seed::starter_exercises;
 
     #[test]
-    fn talktofit_catalog_matches_680_exercises_uniquely() {
-        let all = build_combined_catalog_exercises(starter_exercises());
+    fn talktofit_starters_and_catalog_match_expected_counts() {
+        let starters = enriched_starter_exercises(starter_exercises());
+        assert_eq!(starters.len(), 19);
+        assert!(starters.iter().all(|e| e.talktofit.is_some()));
+
+        let all = cached_full_catalog();
         assert_eq!(all.len(), 680);
 
         let ids: HashSet<&str> = all.iter().map(|e| e.id.as_str()).collect();
@@ -329,7 +354,7 @@ mod tests {
         assert_eq!(ttf_ids.len(), 680);
 
         for (starter_id, expected_ttf) in STARTER_TO_TALKTOFIT_ID {
-            let ex = all
+            let ex = starters
                 .iter()
                 .find(|e| e.id == *starter_id)
                 .expect("starter exercise exists");

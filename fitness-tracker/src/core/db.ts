@@ -16,7 +16,7 @@ import {
   buildBaselineSampleSession,
   buildSampleHistory,
 } from '../modules/workouts/seedData'
-import { ALL_CATALOG_EXERCISES, TALKTOFIT_CATALOG_BY_ID } from '../modules/workouts/talktofitCatalog'
+import { ENRICHED_STARTER_EXERCISES, TALKTOFIT_CATALOG_BY_ID } from '../modules/workouts/talktofitCatalog'
 import type {
   ActiveWorkoutDraft,
   Exercise,
@@ -85,10 +85,9 @@ export function seedDatabaseIfEmpty(): Promise<void> {
         async () => {
           const existingCount = await db.exercises.count()
           if (existingCount === 0) {
-            await db.exercises.bulkPut(ALL_CATALOG_EXERCISES)
+            await db.exercises.bulkPut(ENRICHED_STARTER_EXERCISES)
           } else {
             const existingExercises = await db.exercises.toArray()
-            const existingIds = new Set(existingExercises.map((e) => e.id))
             const toPut: Exercise[] = []
             for (const ex of existingExercises) {
               if (!ex.talktofit) {
@@ -96,11 +95,6 @@ export function seedDatabaseIfEmpty(): Promise<void> {
                 if (catalogMatch?.talktofit) {
                   toPut.push({ ...ex, talktofit: catalogMatch.talktofit })
                 }
-              }
-            }
-            for (const catEx of ALL_CATALOG_EXERCISES) {
-              if (!existingIds.has(catEx.id)) {
-                toPut.push(catEx)
               }
             }
             if (toPut.length > 0) {

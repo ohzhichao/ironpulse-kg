@@ -32,7 +32,7 @@ export function TalktoFit3DViewer({ talktofit, exerciseName }: TalktoFit3DViewer
 
     try {
       player = new ExercisePlayer(canvas, {
-        data: '/talktofit-data',
+        data: `${import.meta.env.BASE_URL}talktofit-data`,
         accent: 0x10b981,
         background: null,
         onMuscle: (muscleIndex) => {

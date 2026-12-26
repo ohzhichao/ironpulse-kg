@@ -25,6 +25,7 @@ interface ActiveWorkoutViewProps {
   onFinishWorkout: (notes?: string) => Promise<void>
   onDiscardWorkout: () => Promise<void>
   onAttachMedia: (exerciseId: string, url: string, type: 'image' | 'gif') => Promise<void>
+  onCreateExercise?: (exercise: Exercise) => Promise<void>
   onNotifyPr?: (message: string) => void
   onStartRest: (
     seconds: number,
@@ -44,6 +45,7 @@ export function ActiveWorkoutView({
   onFinishWorkout,
   onDiscardWorkout,
   onAttachMedia,
+  onCreateExercise,
   onNotifyPr,
   onStartRest,
 }: ActiveWorkoutViewProps) {
@@ -268,6 +270,9 @@ export function ActiveWorkoutView({
       await handleAddSet(exercise.id)
       setShowAddExerciseModal(false)
       return
+    }
+    if (!exerciseMap.has(exercise.id) && onCreateExercise) {
+      await onCreateExercise(exercise)
     }
     const newSets = buildExerciseDraftSets(
       draft.sessionId,

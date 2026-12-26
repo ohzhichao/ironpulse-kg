@@ -8,6 +8,7 @@ use crate::models::{Exercise, ExerciseCategory, EquipmentType, MuscleGroup, Work
 use crate::nutrition::{fmt_thousands, format_duration_clock};
 use crate::progression::{fmt_kg, format_plate_summary, ProgressionStatus};
 use crate::records::{evaluate_session_prs, SessionPRResult};
+use crate::seed::cached_full_catalog;
 use crate::theme::{
     self, AMBER, AMBER_SOFT, BG_ELEVATED, BG_INSET, BORDER_SUBTLE, EMERALD, EMERALD_SOFT, INFO,
     INFO_SOFT, TEXT_PRIMARY, TEXT_SECONDARY,
@@ -709,6 +710,7 @@ impl IronPulseApp {
             self.workout_ui.picker_muscle = None;
             self.workout_ui.picker_query.clear();
             self.workout_ui.picker_visible_limit = 60;
+            self.workout_ui.picker_browse_catalog = false;
             self.workout_ui.show_add_exercise_modal = true;
         }
 
@@ -762,8 +764,9 @@ impl IronPulseApp {
         if !self.workout_ui.show_add_exercise_modal {
             return;
         }
-        let mut add_ex_id: Option<String> = None;
+        let mut add_exercise: Option<Exercise> = None;
         let mut close = false;
+        let library_count = self.state.exercises.len();
         let modal_resp = egui::Modal::new(egui::Id::unique("add_exercise_to_workout"))
             .frame(theme::card_frame())
             .show(ui.ctx(), |ui| {
@@ -782,9 +785,33 @@ impl IronPulseApp {
                     });
                 });
                 ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if theme::pill_btn(
+                        ui,
+                        &format!("My Library ({library_count})"),
+                        !self.workout_ui.picker_browse_catalog,
+                    )
+                    .clicked()
+                    {
+                        self.workout_ui.picker_browse_catalog = false;
+                        self.workout_ui.picker_visible_limit = 60;
+                    }
+                    if theme::pill_btn(ui, "680 Catalog", self.workout_ui.picker_browse_catalog)
+                        .clicked()
+                    {
+                        self.workout_ui.picker_browse_catalog = true;
+                        self.workout_ui.picker_visible_limit = 60;
+                    }
+                });
+                ui.add_space(6.0);
+                let hint = if self.workout_ui.picker_browse_catalog {
+                    "Search 680 catalog exercises..."
+                } else {
+                    "Search your library..."
+                };
                 let search_resp = ui.add(
                     egui::TextEdit::singleline(&mut self.workout_ui.picker_query)
-                        .hint_text("Search all 680+ exercises...")
+                        .hint_text(hint)
                         .desired_width(f32::INFINITY),
                 );
                 if search_resp.changed() {
@@ -818,15 +845,22 @@ impl IronPulseApp {
                     .iter()
                     .map(|e| e.exercise_id.clone())
                     .collect();
-                let list: Vec<Exercise> = self
-                    .state
-                    .exercises
+                let owned_ids: HashSet<String> =
+                    self.state.exercises.iter().map(|e| e.id.clone()).collect();
+                let source: &[Exercise] = if self.workout_ui.picker_browse_catalog {
+                    cached_full_catalog()
+                } else {
+                    &self.state.exercises
+                };
+                let list: Vec<Exercise> = source
                     .iter()
                     .filter(|e| {
                         self.workout_ui
                             .picker_muscle
                             .is_none_or(|m| e.primary_muscle == m)
-                            && (q.is_empty() || e.name.to_ascii_lowercase().contains(&q))
+                            && (q.is_empty()
+                                || e.name.to_ascii_lowercase().contains(&q)
+                                || e.equipment.label().to_ascii_lowercase().contains(&q))
                     })
                     .cloned()
                     .collect();
@@ -845,6 +879,7 @@ impl IronPulseApp {
                     .show(ui, |ui| {
                         for ex in list.into_iter().take(vis) {
                             let already_in = active_ids.contains(&ex.id);
+                            let in_library = owned_ids.contains(&ex.id);
                             theme::inset_frame().show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     ui.vertical(|ui| {
@@ -853,9 +888,16 @@ impl IronPulseApp {
                                                 .strong()
                                                 .color(TEXT_PRIMARY),
                                         );
+                                        let suffix = if self.workout_ui.picker_browse_catalog
+                                            && !in_library
+                                        {
+                                            " • Adds to app"
+                                        } else {
+                                            ""
+                                        };
                                         ui.label(
                                             egui::RichText::new(format!(
-                                                "{} • {}",
+                                                "{} • {}{suffix}",
                                                 ex.primary_muscle.label(),
                                                 ex.equipment.label()
                                             ))
@@ -873,14 +915,29 @@ impl IronPulseApp {
                                                     EMERALD_SOFT,
                                                     EMERALD,
                                                 );
-                                            } else if theme::primary_btn(
-                                                ui,
-                                                "+ Add",
-                                                egui::vec2(76.0, 30.0),
-                                            )
-                                            .clicked()
-                                            {
-                                                add_ex_id = Some(ex.id.clone());
+                                            } else {
+                                                let btn_label =
+                                                    if self.workout_ui.picker_browse_catalog
+                                                        && !in_library
+                                                    {
+                                                        "+ Add & Start"
+                                                    } else {
+                                                        "+ Add"
+                                                    };
+                                                let btn_w = if btn_label.len() > 6 {
+                                                    108.0
+                                                } else {
+                                                    76.0
+                                                };
+                                                if theme::primary_btn(
+                                                    ui,
+                                                    btn_label,
+                                                    egui::vec2(btn_w, 30.0),
+                                                )
+                                                .clicked()
+                                                {
+                                                    add_exercise = Some(ex.clone());
+                                                }
                                             }
                                         },
                                     );
@@ -906,19 +963,27 @@ impl IronPulseApp {
         if close || modal_resp.should_close() {
             self.workout_ui.show_add_exercise_modal = false;
         }
-        if let Some(ex_id) = add_ex_id {
-            if let Some(ex) = self.find_exercise(&ex_id).cloned() {
-                let sess_id = draft_snapshot.session_id.clone();
-                let new_entry = self.build_draft_exercise(
-                    &ex,
-                    ex.default_progression.target_sets,
-                    &sess_id,
-                );
-                if let Some(draft) = &mut self.state.active_draft {
-                    draft.exercises.push(new_entry);
-                }
-                self.workout_ui.show_add_exercise_modal = false;
-                self.save_now();
+        if let Some(ex) = add_exercise {
+            let added_to_library = if !self.state.exercises.iter().any(|e| e.id == ex.id) {
+                self.state.exercises.push(ex.clone());
+                true
+            } else {
+                false
+            };
+            let sess_id = draft_snapshot.session_id.clone();
+            let new_entry = self.build_draft_exercise(
+                &ex,
+                ex.default_progression.target_sets,
+                &sess_id,
+            );
+            if let Some(draft) = &mut self.state.active_draft {
+                draft.exercises.push(new_entry);
+            }
+            self.workout_ui.show_add_exercise_modal = false;
+            self.save_now();
+            if added_to_library {
+                self.notify(format!("Added {} to library & workout", ex.name));
+            } else {
                 self.notify(format!("Added {}", ex.name));
             }
         }

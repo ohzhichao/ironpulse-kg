@@ -306,7 +306,7 @@ impl IronPulseApp {
                 ui.add_space(6.0);
                 let b_search = ui.add(
                     egui::TextEdit::singleline(&mut self.train_ui.builder_query)
-                        .hint_text("Search all 680+ exercises...")
+                        .hint_text("Search your library...")
                         .desired_width(f32::INFINITY),
                 );
                 if b_search.changed() {

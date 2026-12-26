@@ -20,24 +20,31 @@ See **[`FEATURE_COMPARISON.md`](./FEATURE_COMPARISON.md)** for the full side-by-
 
 ```text
 ironpulse-kg/
+├── .github/workflows/deploy-pages.yml # GitHub Pages build & deploy workflow for Web PWA
 ├── FEATURE_COMPARISON.md            # Complete feature set list & parity comparison
 ├── README.md                        # Monorepo overview & build instructions
 ├── fitness-tracker/                 # Web PWA (React, TypeScript, Vite, Dexie, Three.js)
-│   ├── public/talktofit-data/       # 680 TalktoFit 3D clips, rigs, skins, equipment & MIT licenses
+│   ├── public/talktofit-data/       # Full ~296 MB 680 TalktoFit 3D clips, rigs, skins, equipment & MIT licenses
 │   └── src/
 │       ├── components/              # App chrome (BottomNavBar, RestTimerBar, WorkoutConflictModal)
-│       ├── core/                    # IndexedDB, date helpers, JSON v1/v2 backup & CSV export
-│       ├── modules/workouts/        # Routines, 680-ex catalog, Three.js 3D player, progression, PRs, charts
+│       ├── core/                    # IndexedDB (19 starters + metadata backfill), JSON v1/v2 backup & CSV
+│       ├── modules/workouts/        # Routines, on-demand 680 catalog, Three.js 3D player, progression, PRs, charts
 │       ├── modules/nutrition/       # Macros, hydration, meal presets, 7-day consistency
 │       └── styles/                  # Modular Vanilla CSS (tokens, layout, components, workouts, nutrition)
 └── fitness-tracker-rs/              # Windows Rust Digital Twin (eframe/egui)
     ├── PARITY_AND_SAVE_TRANSFER.md  # Parity matrix, module guide & save transfer instructions
     └── src/
-        ├── app/                     # Modular UI state, cache & 6 paginated view modules
+        ├── app/                     # Modular UI state, cache & 6 views + on-demand 680 catalog picker
         ├── media/                   # Texture/GIF cache, 12 diagrams, muscle shares & mistakes
-        ├── seed/                    # Starter workouts, 680-ex TalktoFit catalog & food presets
+        ├── seed/                    # 19 enriched starters, cached 680-ex TalktoFit catalog & food presets
         └── {models,progression,records,nutrition,storage,theme}.rs
 ```
+
+---
+
+## On-Demand 680 3D Catalog
+
+Both apps keep your active library focused at **19 starter exercises** by default. Click **Browse 680 3D Catalog** in the **Exercises** tab (or switch to the **680 Catalog** pill inside the active workout picker) to search and add movements on demand. On the Web PWA, adding an exercise also prefetches its male/female 3D clips, rig, skin, and equipment meshes into the `talktofit-3d-data` offline cache — the full ~296 MB asset set is available in `public/talktofit-data/` without bloating the ~1.88 MB app-shell precache.
 
 ---
 
@@ -80,8 +87,24 @@ cd fitness-tracker
 npm install
 npm test        # Vitest unit tests + Web <-> Rust backup round-trip test
 npm run lint    # oxlint
-npm run build   # tsc -b && vite build
+npm run build   # tsc -b && vite build (root '/')
+
+# Subpath build matching GitHub Pages deployment
+VITE_BASE_PATH=/ironpulse-kg/ npm run build
 ```
+
+---
+
+## Running the Web PWA on Your Phone (GitHub Pages)
+
+The repository includes [`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml), which builds `fitness-tracker/` with `VITE_BASE_PATH=/<repo-name>/` (including the full ~296 MB `public/talktofit-data/` directory) and deploys `fitness-tracker/dist` to GitHub Pages.
+
+1. On GitHub, open **Settings → Pages** and set **Source** to **GitHub Actions**.
+   > Note: GitHub Pages on a free GitHub account requires the repository to be **Public** (or **GitHub Pro** to serve a private repo).
+2. Run the **Deploy Web PWA to GitHub Pages** workflow (or push any update under `fitness-tracker/`).
+3. Open `https://<your-username>.github.io/ironpulse-kg/` on your phone:
+   - **iPhone (Safari)**: Tap **Share → Add to Home Screen → Add**.
+   - **Android (Chrome)**: Tap **⋮ → Install app** (or **Add to Home screen**).
 
 ---
 

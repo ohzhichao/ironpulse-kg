@@ -84,18 +84,43 @@ describe('Bidirectional Web <-> Windows Rust Save Transfer', () => {
 
       expect(webParsed.version).toBe(2)
       expect(webParsed.unit).toBe('kg')
-      expect(webParsed.data.exercises.length).toBe(680)
+      expect(webParsed.data.exercises.length).toBe(19)
       const bench = webParsed.data.exercises.find((e) => e.id === 'bb-bench-press')
       expect(bench?.talktofit?.id).toBe('barbell-bench-press')
-      const extraTtf = webParsed.data.exercises.find((e) => e.id.startsWith('ttf-'))
-      expect(extraTtf?.talktofit?.muscles.length).toBeGreaterThan(0)
       expect(webParsed.data.routines.length).toBe(4)
       expect(webParsed.data.sessions.length).toBe(3)
       expect(webParsed.data.foodPresets?.length).toBe(16)
 
-      // 2. Web PWA mutates save (adds a float-timestamp session, activeDraft, and custom meal) -> exports back to Rust
+      // 2. Web PWA mutates save (adds an on-demand catalog exercise, float-timestamp session, activeDraft, and custom meal) -> exports back to Rust
       const modified = serializeBackupPayload({
         ...webParsed.data,
+        exercises: [
+          ...webParsed.data.exercises,
+          {
+            id: 'ttf-bodyweight-squat',
+            name: 'Bodyweight Squat',
+            category: 'bodyweight',
+            equipment: 'bodyweight',
+            primaryMuscle: 'legs',
+            secondaryMuscles: ['core'],
+            cues: ['Sit back and down with knees tracking over toes.'],
+            commonMistake: 'Heels lifting off the floor.',
+            media: [{ type: 'svg', src: 'squat', caption: 'Bodyweight Squat' }],
+            defaultProgression: {
+              targetSets: 3,
+              minReps: 10,
+              maxReps: 15,
+              weightIncrementKg: 0,
+              defaultStartKg: 0,
+              restSeconds: 75,
+            },
+            talktofit: {
+              id: 'bodyweight-squat',
+              muscles: [{ name: 'Quads', share: 1 }],
+              mistakes: [],
+            },
+          },
+        ],
         sessions: [
           ...webParsed.data.sessions,
           {
@@ -179,7 +204,7 @@ describe('Bidirectional Web <-> Windows Rust Save Transfer', () => {
       }
 
       expect(summary.ok).toBe(true)
-      expect(summary.exercises).toBe(680)
+      expect(summary.exercises).toBe(20)
       expect(summary.routines).toBe(4)
       expect(summary.sessions).toBe(4)
       expect(summary.sets).toBe(webParsed.data.sets.length + 1)

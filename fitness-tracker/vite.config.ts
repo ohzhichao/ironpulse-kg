@@ -2,7 +2,10 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
+const base = process.env.VITE_BASE_PATH || '/'
+
 export default defineConfig({
+  base,
   plugins: [
     react(),
     VitePWA({
@@ -16,9 +19,11 @@ export default defineConfig({
         theme_color: '#14171c',
         background_color: '#14171c',
         display: 'standalone',
+        start_url: base,
+        scope: base,
         icons: [
           {
-            src: '/icon.svg',
+            src: 'icon.svg',
             sizes: 'any',
             type: 'image/svg+xml',
             purpose: 'any maskable',
@@ -28,9 +33,10 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,jpg,png,woff2}'],
         globIgnores: ['talktofit-data/**'],
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         runtimeCaching: [
           {
-            urlPattern: /\/talktofit-data\/.*/,
+            urlPattern: /talktofit-data\/.*/,
             handler: 'CacheFirst',
             options: {
               cacheName: 'talktofit-3d-data',

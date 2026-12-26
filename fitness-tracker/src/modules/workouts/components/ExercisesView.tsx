@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Award, BookOpen, Plus, Search, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { Award, BookOpen, Box, Plus, Search, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { MUSCLE_FILTERS } from '../constants'
 import type { ExerciseRecordSummary } from '../records'
 import type {
@@ -11,6 +11,7 @@ import type {
 import { CreateExerciseModal } from './CreateExerciseModal'
 import { ExerciseMediaDrawer } from './ExerciseMediaDrawer'
 import { ProgressionRuleEditor } from './ProgressionRuleEditor'
+import { TalktoFitCatalogModal } from './TalktoFitCatalogModal'
 
 interface ExercisesViewProps {
   exercises: Exercise[]
@@ -34,7 +35,10 @@ export function ExercisesView({
   const [openMediaIds, setOpenMediaIds] = useState<Record<string, boolean>>({})
   const [openRuleIds, setOpenRuleIds] = useState<Record<string, boolean>>({})
   const [showCreateModal, setShowCreateModal] = useState(false)
+  const [showCatalogModal, setShowCatalogModal] = useState(false)
   const [visibleCount, setVisibleCount] = useState(40)
+
+  const existingIds = useMemo(() => new Set(exercises.map((e) => e.id)), [exercises])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -64,18 +68,29 @@ export function ExercisesView({
         <div>
           <h1 className="page-title">Exercise Library</h1>
           <p className="page-subtitle">
-            {exercises.length} movements with interactive 3D guides, muscle shares, and kg progression rules.
+            {exercises.length} exercises in your library — browse the 680 3D catalog to add more
+            anytime.
           </p>
         </div>
 
-        <button
-          type="button"
-          id="btn-add-custom-exercise"
-          className="btn btn-primary btn-sm"
-          onClick={() => setShowCreateModal(true)}
-        >
-          <Plus size={16} /> Add Exercise
-        </button>
+        <div className="routine-card-actions">
+          <button
+            type="button"
+            id="btn-browse-3d-catalog"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setShowCatalogModal(true)}
+          >
+            <Box size={15} /> Browse 680 3D Catalog
+          </button>
+          <button
+            type="button"
+            id="btn-add-custom-exercise"
+            className="btn btn-primary btn-sm"
+            onClick={() => setShowCreateModal(true)}
+          >
+            <Plus size={16} /> Custom Exercise
+          </button>
+        </div>
       </div>
 
       <div style={{ position: 'relative', marginBottom: 12 }}>
@@ -94,7 +109,7 @@ export function ExercisesView({
           id="input-search-exercises"
           className="text-input"
           style={{ paddingLeft: 36 }}
-          placeholder="Search all 680+ exercises..."
+          placeholder="Search your library..."
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)
@@ -231,6 +246,14 @@ export function ExercisesView({
         <CreateExerciseModal
           onSave={onCreateExercise}
           onClose={() => setShowCreateModal(false)}
+        />
+      )}
+
+      {showCatalogModal && (
+        <TalktoFitCatalogModal
+          existingExerciseIds={existingIds}
+          onAddExercise={onCreateExercise}
+          onClose={() => setShowCatalogModal(false)}
         />
       )}
     </div>

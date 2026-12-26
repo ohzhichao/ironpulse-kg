@@ -2,12 +2,22 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { STARTER_EXERCISES } from './seedData'
-import { ALL_CATALOG_EXERCISES, STARTER_TO_TALKTOFIT_ID } from './talktofitCatalog'
+import {
+  ALL_CATALOG_EXERCISES,
+  ENRICHED_STARTER_EXERCISES,
+  STARTER_TO_TALKTOFIT_ID,
+} from './talktofitCatalog'
 import rawCatalog from './talktofitCatalog.json'
 
 describe('TalktoFit 3D Catalog Integration', () => {
-  it('includes all 680 TalktoFit exercises with unique IronPulse IDs', () => {
+  it('keeps default starter library clean at 19 exercises and exposes all 680 catalog entries', () => {
     expect(rawCatalog.length).toBe(680)
+    expect(ENRICHED_STARTER_EXERCISES.length).toBe(19)
+    for (const ex of ENRICHED_STARTER_EXERCISES) {
+      expect(ex.talktofit?.id).toBeTruthy()
+      expect(ex.talktofit?.muscles.length).toBeGreaterThan(0)
+    }
+
     expect(ALL_CATALOG_EXERCISES.length).toBe(680)
 
     const ids = new Set(ALL_CATALOG_EXERCISES.map((ex) => ex.id))

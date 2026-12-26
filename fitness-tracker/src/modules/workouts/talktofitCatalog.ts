@@ -1,5 +1,6 @@
 import { STARTER_EXERCISES } from './seedData'
 import rawCatalog from './talktofitCatalog.json'
+import { readClip } from './talktofitPlayer/asset'
 import type {
   EquipmentType,
   Exercise,
@@ -283,6 +284,85 @@ export function buildCombinedCatalogExercises(starters: Exercise[]): Exercise[] 
 
 export const ALL_CATALOG_EXERCISES: Exercise[] = buildCombinedCatalogExercises(STARTER_EXERCISES)
 
+export const ENRICHED_STARTER_EXERCISES: Exercise[] = ALL_CATALOG_EXERCISES.slice(
+  0,
+  STARTER_EXERCISES.length,
+)
+
 export const TALKTOFIT_CATALOG_BY_ID = new Map<string, Exercise>(
   ALL_CATALOG_EXERCISES.map((ex) => [ex.id, ex]),
 )
+
+/**
+ * Prefetches a single exercise's male/female 3D clips, skins, rigs, and equipment
+ * into the Workbox runtime cache (`talktofit-3d-data`) for offline gym usage.
+ */
+export async function prefetchExercise3DAssets(
+  talktofitId: string,
+  baseUrl = import.meta.env.BASE_URL,
+): Promise<void> {
+  if (typeof window === 'undefined' || !('caches' in window)) return
+
+  try {
+    const cache = await caches.open('talktofit-3d-data')
+    const root = `${baseUrl.replace(/\/$/, '')}/talktofit-data`
+
+    const cacheUrl = async (url: string): Promise<Response | null> => {
+      try {
+        const existing = await cache.match(url)
+        if (existing) return existing
+        const resp = await fetch(url)
+        if (!resp.ok) return null
+        await cache.put(url, resp.clone())
+        return resp
+      } catch {
+        return null
+      }
+    }
+
+    const [maleResp, femaleResp] = await Promise.all([
+      cacheUrl(`${root}/clips/${talktofitId}-male.bin`),
+      cacheUrl(`${root}/clips/${talktofitId}-female.bin`),
+      cacheUrl(`${root}/skins/male.jpg`),
+      cacheUrl(`${root}/skins/female.jpg`),
+    ])
+
+    const rigs = new Set<string>()
+    const equipment = new Set<string>()
+
+    for (const resp of [maleResp, femaleResp]) {
+      if (!resp) continue
+      try {
+        const clip = readClip(await resp.clone().arrayBuffer())
+        const h = clip.header
+        if (h.rig) rigs.add(h.rig)
+        if (h.prop) equipment.add(h.prop)
+        if (h.stationary) equipment.add(h.stationary)
+        if (h.pieces) {
+          for (const piece of h.pieces) {
+            if (piece[0]) equipment.add(piece[0])
+          }
+        }
+        if (h.rigid) {
+          for (const name of h.rigid) {
+            if (name) equipment.add(name)
+          }
+        }
+      } catch {
+        // Ignore malformed clip header during best-effort prefetch
+      }
+    }
+
+    const extraUrls: string[] = []
+    for (const rig of rigs) {
+      extraUrls.push(`${root}/rigs/${rig}.json`, `${root}/rigs/${rig}.bin`)
+    }
+    for (const item of equipment) {
+      extraUrls.push(`${root}/equipment/${item}.json`, `${root}/equipment/${item}.bin`)
+    }
+
+    await Promise.all(extraUrls.map((url) => cacheUrl(url)))
+  } catch {
+    // Best-effort offline cache; never block adding an exercise
+  }
+}

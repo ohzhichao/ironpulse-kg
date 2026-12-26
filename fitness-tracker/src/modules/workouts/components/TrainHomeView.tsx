@@ -323,7 +323,7 @@ export function TrainHomeView({
                 type="text"
                 className="text-input"
                 style={{ paddingLeft: 36 }}
-                placeholder="Search all 680+ exercises..."
+                placeholder="Search your library..."
                 value={builderQuery}
                 onChange={(e) => {
                   setBuilderQuery(e.target.value)

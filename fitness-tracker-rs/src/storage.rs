@@ -6,7 +6,7 @@ use chrono::Utc;
 
 use crate::models::{AppStateData, BackupData, BackupPayload};
 use crate::seed::{
-    all_catalog_exercises, build_default_app_state, hydrate_missing_catalog_exercises,
+    backfill_talktofit_metadata, build_default_app_state, cached_full_catalog,
     starter_food_presets,
 };
 
@@ -190,8 +190,7 @@ pub fn load_or_init_save(path: &Path) -> (AppStateData, Option<String>) {
         match fs::read_to_string(path) {
             Ok(raw) => match import_backup_json(&raw, None, false) {
                 Ok((mut data, _)) => {
-                    let catalog = all_catalog_exercises();
-                    hydrate_missing_catalog_exercises(&mut data.exercises, &catalog);
+                    backfill_talktofit_metadata(&mut data.exercises, cached_full_catalog());
                     return (data, None);
                 }
                 Err(err) => {

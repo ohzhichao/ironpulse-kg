@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use eframe::egui::{self, Color32, CornerRadius};
 
 use crate::media::render_exercise_media_drawer;
@@ -6,6 +8,7 @@ use crate::models::{
     ProgressionRule,
 };
 use crate::progression::{clamp_kg, fmt_kg};
+use crate::seed::cached_full_catalog;
 use crate::theme::{
     self, AMBER, AMBER_SOFT, EMERALD, EMERALD_SOFT, TEXT_PRIMARY, TEXT_SECONDARY,
 };
@@ -23,7 +26,7 @@ impl IronPulseApp {
                 );
                 ui.label(
                     egui::RichText::new(
-                        "Check form guides, inspect all-time PRs, and tune kg increments.",
+                        "Keep your library focused — add more anytime from the 680-exercise 3D catalog.",
                     )
                     .size(13.0)
                     .color(TEXT_SECONDARY),
@@ -40,13 +43,21 @@ impl IronPulseApp {
                     self.library_ui.new_ex_increment_kg = 2.0;
                     self.library_ui.show_create_exercise_modal = true;
                 }
+                if theme::secondary_btn(ui, "+ Browse 680 Catalog", egui::vec2(168.0, 34.0))
+                    .clicked()
+                {
+                    self.library_ui.catalog_query.clear();
+                    self.library_ui.catalog_muscle = None;
+                    self.library_ui.catalog_visible_limit = 40;
+                    self.library_ui.show_catalog_modal = true;
+                }
             });
         });
 
         ui.add_space(8.0);
         let search_resp = ui.add(
             egui::TextEdit::singleline(&mut self.library_ui.lib_query)
-                .hint_text("Search all 680+ exercises...")
+                .hint_text("Search your library...")
                 .desired_width(f32::INFINITY),
         );
         if search_resp.changed() {
@@ -321,7 +332,222 @@ impl IronPulseApp {
             self.attach_media_dialog(&ex_id);
         }
 
+        self.render_catalog_modal(ui);
         self.render_create_exercise_modal(ui);
+    }
+
+    fn render_catalog_modal(&mut self, ui: &mut egui::Ui) {
+        if !self.library_ui.show_catalog_modal {
+            return;
+        }
+        let mut close = false;
+        let mut add_exercise: Option<Exercise> = None;
+        let modal_resp = egui::Modal::new(egui::Id::unique("talktofit_catalog_modal"))
+            .frame(theme::card_frame())
+            .show(ui.ctx(), |ui| {
+                ui.set_min_width(520.0);
+                ui.set_max_width(640.0);
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(
+                            egui::RichText::new("Browse 680 3D Catalog")
+                                .size(18.0)
+                                .strong(),
+                        );
+                        ui.label(
+                            egui::RichText::new(
+                                "Exercises are only added to your app when you click + Add to App.",
+                            )
+                            .size(12.0)
+                            .color(TEXT_SECONDARY),
+                        );
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if theme::ghost_btn(ui, "Close", egui::vec2(64.0, 28.0)).clicked() {
+                            close = true;
+                        }
+                    });
+                });
+                ui.add_space(8.0);
+                let search_resp = ui.add(
+                    egui::TextEdit::singleline(&mut self.library_ui.catalog_query)
+                        .hint_text("Search 680 catalog exercises...")
+                        .desired_width(f32::INFINITY),
+                );
+                if search_resp.changed() {
+                    self.library_ui.catalog_visible_limit = 40;
+                }
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    if theme::pill_btn(ui, "All", self.library_ui.catalog_muscle.is_none()).clicked()
+                    {
+                        self.library_ui.catalog_muscle = None;
+                        self.library_ui.catalog_visible_limit = 40;
+                    }
+                    for m in MuscleGroup::ALL {
+                        if theme::pill_btn(ui, m.label(), self.library_ui.catalog_muscle == Some(m))
+                            .clicked()
+                        {
+                            self.library_ui.catalog_muscle = Some(m);
+                            self.library_ui.catalog_visible_limit = 40;
+                        }
+                    }
+                });
+                ui.add_space(6.0);
+
+                let catalog = cached_full_catalog();
+                let owned_ids: HashSet<&str> =
+                    self.state.exercises.iter().map(|e| e.id.as_str()).collect();
+                let owned_ttf_ids: HashSet<&str> = self
+                    .state
+                    .exercises
+                    .iter()
+                    .filter_map(|e| e.talktofit.as_ref().map(|t| t.id.as_str()))
+                    .collect();
+                let q = self.library_ui.catalog_query.trim().to_ascii_lowercase();
+                let filtered: Vec<&Exercise> = catalog
+                    .iter()
+                    .filter(|e| {
+                        self.library_ui
+                            .catalog_muscle
+                            .is_none_or(|m| e.primary_muscle == m)
+                            && (q.is_empty()
+                                || e.name.to_ascii_lowercase().contains(&q)
+                                || e.equipment.label().to_ascii_lowercase().contains(&q))
+                    })
+                    .collect();
+                let total_filtered = filtered.len();
+                let vis = self.library_ui.catalog_visible_limit.min(total_filtered);
+
+                ui.label(
+                    egui::RichText::new(format!(
+                        "Showing {vis} of {total_filtered} of {} catalog exercises",
+                        catalog.len()
+                    ))
+                    .size(11.5)
+                    .color(TEXT_SECONDARY),
+                );
+                ui.add_space(4.0);
+
+                egui::ScrollArea::vertical()
+                    .max_height(380.0)
+                    .show(ui, |ui| {
+                        if total_filtered == 0 {
+                            ui.label(
+                                egui::RichText::new("No catalog exercises match that filter.")
+                                    .size(13.0)
+                                    .color(TEXT_SECONDARY),
+                            );
+                        }
+                        for ex in filtered.into_iter().take(vis) {
+                            let in_app = owned_ids.contains(ex.id.as_str())
+                                || ex
+                                    .talktofit
+                                    .as_ref()
+                                    .is_some_and(|t| owned_ttf_ids.contains(t.id.as_str()));
+                            theme::inset_frame().show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.vertical(|ui| {
+                                        ui.label(
+                                            egui::RichText::new(&ex.name)
+                                                .strong()
+                                                .color(TEXT_PRIMARY),
+                                        );
+                                        let mut meta = format!(
+                                            "{} • {}",
+                                            ex.primary_muscle.label(),
+                                            ex.equipment.label()
+                                        );
+                                        if let Some(ttf) = &ex.talktofit {
+                                            if !ttf.mistakes.is_empty() {
+                                                let count = ttf.mistakes.len();
+                                                let noun = if count == 1 {
+                                                    "mistake"
+                                                } else {
+                                                    "mistakes"
+                                                };
+                                                meta.push_str(&format!(" • {count} {noun}"));
+                                            }
+                                        }
+                                        ui.label(
+                                            egui::RichText::new(meta)
+                                                .size(12.0)
+                                                .color(TEXT_SECONDARY),
+                                        );
+                                        if let Some(ttf) = &ex.talktofit {
+                                            let mut sorted_m = ttf.muscles.clone();
+                                            sorted_m.sort_by(|a, b| b.share.total_cmp(&a.share));
+                                            let shares: Vec<String> = sorted_m
+                                                .iter()
+                                                .take(3)
+                                                .map(|m| {
+                                                    format!(
+                                                        "{} {}%",
+                                                        m.name,
+                                                        (m.share * 100.0).round() as i32
+                                                    )
+                                                })
+                                                .collect();
+                                            if !shares.is_empty() {
+                                                ui.label(
+                                                    egui::RichText::new(shares.join(" · "))
+                                                        .size(11.0)
+                                                        .color(TEXT_SECONDARY),
+                                                );
+                                            }
+                                        }
+                                    });
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if in_app {
+                                                theme::badge_chip(
+                                                    ui,
+                                                    "In My App",
+                                                    EMERALD_SOFT,
+                                                    EMERALD,
+                                                );
+                                            } else if theme::primary_btn(
+                                                ui,
+                                                "+ Add to App",
+                                                egui::vec2(106.0, 30.0),
+                                            )
+                                            .clicked()
+                                            {
+                                                add_exercise = Some(ex.clone());
+                                            }
+                                        },
+                                    );
+                                });
+                            });
+                            ui.add_space(4.0);
+                        }
+                        if total_filtered > vis {
+                            let rem = total_filtered - vis;
+                            if theme::secondary_btn(
+                                ui,
+                                &format!("Show More (+{} of {rem} remaining)", rem.min(40)),
+                                egui::vec2(ui.available_width(), 30.0),
+                            )
+                            .clicked()
+                            {
+                                self.library_ui.catalog_visible_limit += 40;
+                            }
+                        }
+                    });
+            });
+
+        if close || modal_resp.should_close() {
+            self.library_ui.show_catalog_modal = false;
+        }
+        if let Some(ex) = add_exercise {
+            let name = ex.name.clone();
+            if !self.state.exercises.iter().any(|e| e.id == ex.id) {
+                self.state.exercises.push(ex);
+                self.save_now();
+            }
+            self.notify(format!("Added {name} to your library"));
+        }
     }
 
     fn render_create_exercise_modal(&mut self, ui: &mut egui::Ui) {
