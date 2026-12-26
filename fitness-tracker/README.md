@@ -1,32 +1,27 @@
-# React + TypeScript + Vite
+# IronPulse kg — Web PWA
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+The offline-first, kilogram-only (`kg`) workout and nutrition tracker Progressive Web App built with React, TypeScript, Vite, Dexie (IndexedDB), Vanilla CSS modules, and Three.js.
 
-Currently, two official plugins are available:
+- Starts with a focused **19-exercise starter library** and lets you browse and add from the full **680-exercise 3D catalog** on demand (automatically prefetching each added exercise's 3D assets into the `talktofit-3d-data` offline cache).
+- Built with `base` controlled by `VITE_BASE_PATH` so it works identically at `/` or on a GitHub Pages subpath (`/ironpulse-kg/`).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Documentation
 
-## React Compiler
+- **User Guide (Phone PWA & Windows)**: [`../HOW_TO_USE.md`](../HOW_TO_USE.md)
+- **Monorepo Overview & Deployment**: [`../README.md`](../README.md)
+- **Feature Parity Matrix**: [`../FEATURE_COMPARISON.md`](../FEATURE_COMPARISON.md)
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Development & Build Commands
 
-## Expanding the Oxlint configuration
+```bash
+npm install
+npm run dev     # Start local Vite dev server
+npm test        # Vitest unit tests + Web <-> Rust backup round-trip test
+npm run lint    # oxlint
+npm run build   # Type-check (tsc -b) & build for root '/'
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+# Subpath build matching GitHub Pages deployment
+VITE_BASE_PATH=/ironpulse-kg/ npm run build
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+> Note: `src/core/backup.test.ts` runs against `../fitness-tracker-rs/target/release/ironpulse-kg`. Build the Rust release binary first if you want to run the cross-runtime round-trip test.

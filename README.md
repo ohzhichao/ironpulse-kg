@@ -5,7 +5,7 @@ An offline-first, kilogram-only (`kg`) fitness and nutrition tracker built as tw
 - **[`fitness-tracker/`](./fitness-tracker)** — React + TypeScript + Vite **Web PWA** (IndexedDB via Dexie, Vanilla CSS modules).
 - **[`fitness-tracker-rs/`](./fitness-tracker-rs)** — Native **Windows Rust Digital Twin** (`eframe`/`egui`, atomic JSON save, portable mode, cross-compiles to `ironpulse-kg.exe`).
 
-See **[`FEATURE_COMPARISON.md`](./FEATURE_COMPARISON.md)** for the full side-by-side feature matrix and **[`fitness-tracker-rs/PARITY_AND_SAVE_TRANSFER.md`](./fitness-tracker-rs/PARITY_AND_SAVE_TRANSFER.md)** for architecture details and the `BackupPayload` v2 schema.
+See **[`HOW_TO_USE.md`](./HOW_TO_USE.md)** for the full user guide (Phone PWA & Windows), **[`FEATURE_COMPARISON.md`](./FEATURE_COMPARISON.md)** for the side-by-side feature matrix, **[`fitness-tracker-rs/PARITY_AND_SAVE_TRANSFER.md`](./fitness-tracker-rs/PARITY_AND_SAVE_TRANSFER.md)** for architecture & schema details, and **[`LICENSE`](./LICENSE)** for the MIT License covering the app code.
 
 ---
 
@@ -22,6 +22,8 @@ See **[`FEATURE_COMPARISON.md`](./FEATURE_COMPARISON.md)** for the full side-by-
 ironpulse-kg/
 ├── .github/workflows/deploy-pages.yml # GitHub Pages build & deploy workflow for Web PWA
 ├── FEATURE_COMPARISON.md            # Complete feature set list & parity comparison
+├── HOW_TO_USE.md                    # Step-by-step user guide for Web PWA & Windows .exe
+├── LICENSE                          # MIT License for IronPulse kg application code
 ├── README.md                        # Monorepo overview & build instructions
 ├── fitness-tracker/                 # Web PWA (React, TypeScript, Vite, Dexie, Three.js)
 │   ├── public/talktofit-data/       # Full ~296 MB 680 TalktoFit 3D clips, rigs, skins, equipment & MIT licenses
@@ -49,6 +51,8 @@ Both apps keep your active library focused at **19 starter exercises** by defaul
 ---
 
 ## Third-Party Licenses & Attribution
+
+The root [`LICENSE`](./LICENSE) (MIT) covers the IronPulse kg application code. Third-party 3D exercise and gym equipment assets under `fitness-tracker/public/talktofit-data/` remain covered by their respective MIT licenses:
 
 - **3D Exercises, Rigs, Skins & Web Player**: [cihataykas/talktofit-3d-exercises](https://github.com/cihataykas/talktofit-3d-exercises) (MIT License — see `fitness-tracker/public/talktofit-data/TALKTOFIT-LICENSE.txt` and `PROVENANCE.md`).
 - **Gym Machine Meshes (`equipment/gym-*`)**: [devteamdrew/gym3d](https://github.com/devteamdrew/gym3d) (MIT License — see `fitness-tracker/public/talktofit-data/equipment/gym3d-LICENSE.txt`).

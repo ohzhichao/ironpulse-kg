@@ -2,7 +2,7 @@
 
 ## Overview
 
-[ironpulse-kg](file:///home/antigravity/fitness-tracker-rs/Cargo.toml) (`v0.2.0`) is the native Windows desktop digital twin of the IronPulse kg Web PWA (`/home/antigravity/fitness-tracker`). Both apps operate 100% offline in kilograms (`kg`), share identical Double Progression and nutrition math, and exchange saves via the unified `BackupPayload` v2 `.json` format (`camelCase`).
+[ironpulse-kg](./Cargo.toml) (`v0.2.0`) is the native Windows desktop digital twin of the IronPulse kg Web PWA (`../fitness-tracker`). Both apps operate 100% offline in kilograms (`kg`), share identical Double Progression and nutrition math, and exchange saves via the unified `BackupPayload` v2 `.json` format (`camelCase`).
 
 ---
 
@@ -43,7 +43,7 @@
 
 ## Codebase Architecture & Module Guide
 
-### Web PWA (`/home/antigravity/fitness-tracker/src/`)
+### Web PWA (`../fitness-tracker/src/`)
 - **App Chrome (`src/App.tsx`, `src/components/`)**: Root orchestrator composes `BottomNavBar.tsx`, `RestTimerBar.tsx`, and `WorkoutConflictModal.tsx`.
 - **Stylesheets (`src/index.css`, `src/styles/`)**: `tokens.css` (palette & monospace tokens), `layout.css` (shell, headers, rest timer bar, nav), `components.css` (buttons, surfaces, filter pills, inputs, modals), `workouts.css` (including `.ttf-3d-*` viewer styles), and `nutrition.css`.
 - **Core & Persistence (`src/core/`)**: `types.ts`, `date.ts`, `db.ts` (Dexie IndexedDB schema, clean 19-starter seeding & `talktofit` metadata backfill), and `backup.ts` (JSON v1/v2 backup import/export & CSV exports).
@@ -55,7 +55,7 @@
   - Domain logic & shared state: `types.ts`, `constants.ts`, `nutritionMath.ts`, `hooks.ts`, `seedNutrition.ts`.
   - Components: `NutritionModuleView.tsx` composing `DailyFuelCard.tsx`, `QuickAddFoodDeck.tsx`, `LoggedMealsList.tsx`, `SevenDayConsistencyCard.tsx`, `CustomMacroModal.tsx`, and `NutritionTargetsModal.tsx`.
 
-### Windows Rust Twin (`/home/antigravity/fitness-tracker-rs/src/`)
+### Windows Rust Twin (`./src/`)
 - **Core Engine & Persistence**: `main.rs` (window & headless save CLI), `models.rs` (`camelCase` serde models including `TalktoFitExerciseRef`), `progression.rs`, `records.rs`, `nutrition.rs`, `storage.rs` (atomic writes, v1/v2 import/merge & `backfill_talktofit_metadata` on load without bulk-adding unadded catalog exercises), and `theme.rs`.
 - **Media & Seed Modules**: `media/mod.rs` & `media/diagrams.rs` (cached embedded GIF/JPG textures, 12 `egui::Painter` biomechanical diagrams, TalktoFit muscle shares & mistake checklists); `seed/mod.rs`, `seed/workouts.rs`, `seed/talktofit.rs` (`enriched_starter_exercises` + `OnceLock` `cached_full_catalog` embedding `catalog.json`), & `seed/nutrition.rs`.
 - **Application UI (`src/app/`)**:
