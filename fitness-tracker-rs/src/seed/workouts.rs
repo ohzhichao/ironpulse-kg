@@ -72,6 +72,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: None,
             },
             is_custom: None,
+            talktofit: None,
         },
         Exercise {
             id: "db-incline-press".into(),
@@ -97,6 +98,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: None,
             },
             is_custom: None,
+            talktofit: None,
         },
         Exercise {
             id: "bw-pushup".into(),
@@ -125,6 +127,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: Some("bw-decline-pushup".into()),
             },
             is_custom: None,
+            talktofit: None,
         },
         Exercise {
             id: "bw-decline-pushup".into(),
@@ -153,6 +156,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: None,
             },
             is_custom: None,
+            talktofit: None,
         },
         Exercise {
             id: "cable-chest-fly".into(),
@@ -178,6 +182,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: None,
             },
             is_custom: None,
+            talktofit: None,
         },
         Exercise {
             id: "bb-row".into(),
@@ -206,6 +211,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: None,
             },
             is_custom: None,
+            talktofit: None,
         },
         Exercise {
             id: "cable-lat-pulldown".into(),
@@ -231,6 +237,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: None,
             },
             is_custom: None,
+            talktofit: None,
         },
         Exercise {
             id: "cable-seated-row".into(),
@@ -256,6 +263,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: None,
             },
             is_custom: None,
+            talktofit: None,
         },
         Exercise {
             id: "bw-pullup".into(),
@@ -281,6 +289,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: None,
             },
             is_custom: None,
+            talktofit: None,
         },
         Exercise {
             id: "bb-squat".into(),
@@ -309,6 +318,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: None,
             },
             is_custom: None,
+            talktofit: None,
         },
         Exercise {
             id: "bb-rdl".into(),
@@ -334,6 +344,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: None,
             },
             is_custom: None,
+            talktofit: None,
         },
         Exercise {
             id: "machine-leg-press".into(),
@@ -359,6 +370,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: None,
             },
             is_custom: None,
+            talktofit: None,
         },
         Exercise {
             id: "db-lunge".into(),
@@ -384,6 +396,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: None,
             },
             is_custom: None,
+            talktofit: None,
         },
         Exercise {
             id: "bb-ohp".into(),
@@ -409,6 +422,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: None,
             },
             is_custom: None,
+            talktofit: None,
         },
         Exercise {
             id: "db-lateral-raise".into(),
@@ -434,6 +448,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: None,
             },
             is_custom: None,
+            talktofit: None,
         },
         Exercise {
             id: "db-bicep-curl".into(),
@@ -459,6 +474,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: None,
             },
             is_custom: None,
+            talktofit: None,
         },
         Exercise {
             id: "cable-tricep-pushdown".into(),
@@ -484,6 +500,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: None,
             },
             is_custom: None,
+            talktofit: None,
         },
         Exercise {
             id: "bw-hanging-leg-raise".into(),
@@ -509,6 +526,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: None,
             },
             is_custom: None,
+            talktofit: None,
         },
         Exercise {
             id: "cable-crunch".into(),
@@ -534,6 +552,7 @@ pub fn starter_exercises() -> Vec<Exercise> {
                 next_exercise_id: None,
             },
             is_custom: None,
+            talktofit: None,
         },
     ]
 }

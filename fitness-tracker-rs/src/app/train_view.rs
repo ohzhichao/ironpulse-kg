@@ -146,6 +146,8 @@ impl IronPulseApp {
             }
             if theme::secondary_btn(ui, "+ New Routine", egui::vec2(140.0, 38.0)).clicked() {
                 self.train_ui.builder_name.clear();
+                self.train_ui.builder_query.clear();
+                self.train_ui.builder_visible_limit = 60;
                 self.train_ui.builder_configs.clear();
                 self.train_ui.show_routine_builder = true;
             }
@@ -302,10 +304,27 @@ impl IronPulseApp {
                     );
                 });
                 ui.add_space(6.0);
+                let b_search = ui.add(
+                    egui::TextEdit::singleline(&mut self.train_ui.builder_query)
+                        .hint_text("Search all 680+ exercises...")
+                        .desired_width(f32::INFINITY),
+                );
+                if b_search.changed() {
+                    self.train_ui.builder_visible_limit = 60;
+                }
+                let bq = self.train_ui.builder_query.trim().to_ascii_lowercase();
+                let filtered_builder: Vec<&Exercise> = exercises_snapshot
+                    .iter()
+                    .filter(|e| bq.is_empty() || e.name.to_ascii_lowercase().contains(&bq))
+                    .collect();
+                let total_b = filtered_builder.len();
+                let vis_b = self.train_ui.builder_visible_limit.min(total_b);
+
+                ui.add_space(4.0);
                 ui.label(
-                    egui::RichText::new(
-                        "Tap exercises below to include and adjust target sets:",
-                    )
+                    egui::RichText::new(format!(
+                        "Tap exercises below to include and adjust target sets ({vis_b} of {total_b} shown):"
+                    ))
                     .color(TEXT_SECONDARY)
                     .size(12.5),
                 );
@@ -314,7 +333,7 @@ impl IronPulseApp {
                 egui::ScrollArea::vertical()
                     .max_height(320.0)
                     .show(ui, |ui| {
-                        for ex in &exercises_snapshot {
+                        for ex in filtered_builder.into_iter().take(vis_b) {
                             let existing_idx = self
                                 .train_ui
                                 .builder_configs
@@ -394,6 +413,18 @@ impl IronPulseApp {
                                 });
                             });
                             ui.add_space(4.0);
+                        }
+                        if total_b > vis_b {
+                            let rem = total_b - vis_b;
+                            if theme::secondary_btn(
+                                ui,
+                                &format!("Show More (+{} of {rem} remaining)", rem.min(60)),
+                                egui::vec2(ui.available_width(), 30.0),
+                            )
+                            .clicked()
+                            {
+                                self.train_ui.builder_visible_limit += 60;
+                            }
                         }
                     });
 

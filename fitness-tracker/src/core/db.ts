@@ -12,11 +12,11 @@ import type {
   NutritionTargets,
 } from '../modules/nutrition/types'
 import {
-  STARTER_EXERCISES,
   STARTER_ROUTINES,
   buildBaselineSampleSession,
   buildSampleHistory,
 } from '../modules/workouts/seedData'
+import { ALL_CATALOG_EXERCISES, TALKTOFIT_CATALOG_BY_ID } from '../modules/workouts/talktofitCatalog'
 import type {
   ActiveWorkoutDraft,
   Exercise,
@@ -85,7 +85,27 @@ export function seedDatabaseIfEmpty(): Promise<void> {
         async () => {
           const existingCount = await db.exercises.count()
           if (existingCount === 0) {
-            await db.exercises.bulkPut(STARTER_EXERCISES)
+            await db.exercises.bulkPut(ALL_CATALOG_EXERCISES)
+          } else {
+            const existingExercises = await db.exercises.toArray()
+            const existingIds = new Set(existingExercises.map((e) => e.id))
+            const toPut: Exercise[] = []
+            for (const ex of existingExercises) {
+              if (!ex.talktofit) {
+                const catalogMatch = TALKTOFIT_CATALOG_BY_ID.get(ex.id)
+                if (catalogMatch?.talktofit) {
+                  toPut.push({ ...ex, talktofit: catalogMatch.talktofit })
+                }
+              }
+            }
+            for (const catEx of ALL_CATALOG_EXERCISES) {
+              if (!existingIds.has(catEx.id)) {
+                toPut.push(catEx)
+              }
+            }
+            if (toPut.length > 0) {
+              await db.exercises.bulkPut(toPut)
+            }
           }
 
           const routineCount = await db.routines.count()

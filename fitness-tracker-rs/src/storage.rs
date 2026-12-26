@@ -5,7 +5,10 @@ use std::path::{Path, PathBuf};
 use chrono::Utc;
 
 use crate::models::{AppStateData, BackupData, BackupPayload};
-use crate::seed::{build_default_app_state, starter_food_presets};
+use crate::seed::{
+    all_catalog_exercises, build_default_app_state, hydrate_missing_catalog_exercises,
+    starter_food_presets,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportCounts {
@@ -186,7 +189,11 @@ pub fn load_or_init_save(path: &Path) -> (AppStateData, Option<String>) {
     if path.exists() {
         match fs::read_to_string(path) {
             Ok(raw) => match import_backup_json(&raw, None, false) {
-                Ok((data, _)) => return (data, None),
+                Ok((mut data, _)) => {
+                    let catalog = all_catalog_exercises();
+                    hydrate_missing_catalog_exercises(&mut data.exercises, &catalog);
+                    return (data, None);
+                }
                 Err(err) => {
                     let fallback = build_default_app_state();
                     return (

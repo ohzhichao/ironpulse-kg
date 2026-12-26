@@ -47,6 +47,23 @@ export interface ProgressionRule {
   nextExerciseId?: string
 }
 
+export interface TalktoFitMuscleShare {
+  name: string
+  share: number
+}
+
+export interface TalktoFitMistake {
+  id: string
+  region: string
+  label: string
+}
+
+export interface TalktoFitExerciseRef {
+  id: string
+  muscles: TalktoFitMuscleShare[]
+  mistakes: TalktoFitMistake[]
+}
+
 export interface Exercise {
   id: string
   name: string
@@ -59,6 +76,7 @@ export interface Exercise {
   media: ExerciseMediaItem[]
   defaultProgression: ProgressionRule
   isCustom?: boolean
+  talktofit?: TalktoFitExerciseRef
 }
 
 export interface RoutineExerciseConfig {

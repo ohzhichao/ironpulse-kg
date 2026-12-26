@@ -20,8 +20,9 @@
 | | 1-tap Bodyweight variation upgrade button (e.g., Push-Up -> Decline Push-Up) | Yes | Yes (`+ Add Extra kg` option included) | **1:1** |
 | | Barbell Plate Per-Side Calculator (`25, 20, 15, 10, 5, 2.5, 1.25 kg` on `20 kg` bar) | Yes | Yes (`format_plate_summary`) | **1:1** |
 | | Auto-start Rest Timer floating bar (`MM:SS`, `-15s`, `+30s`, `Undo Set`, `Skip`) | Yes | Yes (`render_bottom_bars`) | **1:1** |
-| **Exercises & Media** | 19 seeded exercises across Chest, Back, Legs, Shoulders, Arms, Core + Custom Exercise modal | Yes | Yes (`seed::starter_exercises`) | **1:1** |
-| | `How it works` drawer with `[Animated Motion]` / `[Still Picture]` toggle & cues | Yes | Yes (`media::render_exercise_media_drawer`) | **1:1** |
+| **Exercises & Media** | 680 exercises (19 curated starters + 661 TalktoFit catalog movements across all 6 muscle groups) + Custom Exercise modal | Yes (`talktofitCatalog.ts`) | Yes (`seed/talktofit.rs`) | **1:1** |
+| | `How it works` drawer with `[3D Interactive]` (Web) / `[Animated Motion]` / `[Still Picture]` toggles, muscle shares & cues | Yes (`TalktoFit3DViewer.tsx`) | Motion/Still + Muscle Shares & Common Mistakes (`media/mod.rs`) | **Platform diff** |
+| | Interactive Three.js 3D exercise player (orbit/zoom, Male/Female body, speed, muscle highlight, Correct vs Mistake) | Yes (Web PWA) | Metadata, muscle shares & mistake guides synced | **Platform diff** |
 | | Embedded real exercise JPGs & animated GIFs (`bench-press`, `barbell-squat`, `barbell-row`, `push-up`) | Yes | Yes (embedded via `include_bytes!` in `media/mod.rs`) | **1:1** |
 | | Vector movement diagrams across all 12 biomechanical archetypes | SVG | Native `egui::Painter` (`media/diagrams.rs`) | **1:1** |
 | | Attach local custom picture or GIF (saved as `data:image/...;base64,...` inside backup JSON) | File upload (+ URL) | `rfd::FileDialog` upload -> Base64 data URI | **1:1** |
@@ -44,22 +45,23 @@
 
 ### Web PWA (`/home/antigravity/fitness-tracker/src/`)
 - **App Chrome (`src/App.tsx`, `src/components/`)**: Root orchestrator composes `BottomNavBar.tsx`, `RestTimerBar.tsx`, and `WorkoutConflictModal.tsx`.
-- **Stylesheets (`src/index.css`, `src/styles/`)**: `tokens.css` (palette & monospace tokens), `layout.css` (shell, headers, rest timer bar, nav), `components.css` (buttons, surfaces, filter pills, inputs, modals), `workouts.css`, and `nutrition.css`.
-- **Core & Persistence (`src/core/`)**: `types.ts`, `date.ts`, `db.ts` (Dexie IndexedDB schema & seeding), and `backup.ts` (JSON v1/v2 backup import/export & CSV exports).
+- **Stylesheets (`src/index.css`, `src/styles/`)**: `tokens.css` (palette & monospace tokens), `layout.css` (shell, headers, rest timer bar, nav), `components.css` (buttons, surfaces, filter pills, inputs, modals), `workouts.css` (including `.ttf-3d-*` viewer styles), and `nutrition.css`.
+- **Core & Persistence (`src/core/`)**: `types.ts`, `date.ts`, `db.ts` (Dexie IndexedDB schema, 680-exercise seeding & upgrade backfill), and `backup.ts` (JSON v1/v2 backup import/export & CSV exports).
 - **Workouts Domain (`src/modules/workouts/`)**:
-  - Domain logic & shared state: `types.ts`, `constants.ts`, `draftActions.ts` (routine/freestyle draft builders, weight carry-forward, undo uncheck), `progression.ts`, `records.ts`, `plateMath.ts`, `hooks.ts`, `seedData.ts`, `builtInMedia.ts`, and `builtInAnimatedMedia.ts`.
-  - Components: `TrainHomeView.tsx`, `ActiveWorkoutView.tsx`, `ActiveExerciseCard.tsx`, `AddExerciseModal.tsx`, `FinishWorkoutModal.tsx`, `ExercisesView.tsx`, `ProgressionRuleEditor.tsx`, `CreateExerciseModal.tsx`, `ExerciseMediaDrawer.tsx`, `ExerciseDiagramSvg.tsx`, `HistoryView.tsx`, and `ProgressionTrendChart.tsx`.
+  - Domain logic & shared state: `types.ts`, `constants.ts`, `draftActions.ts` (routine/freestyle draft builders, weight carry-forward, undo uncheck), `progression.ts`, `records.ts`, `plateMath.ts`, `hooks.ts`, `seedData.ts`, `talktofitCatalog.ts` / `talktofitCatalog.json`, `talktofitPlayer/` (MIT Three.js player), `builtInMedia.ts`, and `builtInAnimatedMedia.ts`.
+  - Components: `TrainHomeView.tsx`, `ActiveWorkoutView.tsx`, `ActiveExerciseCard.tsx`, `AddExerciseModal.tsx`, `FinishWorkoutModal.tsx`, `ExercisesView.tsx`, `ProgressionRuleEditor.tsx`, `CreateExerciseModal.tsx`, `ExerciseMediaDrawer.tsx`, `TalktoFit3DViewer.tsx`, `ExerciseDiagramSvg.tsx`, `HistoryView.tsx`, and `ProgressionTrendChart.tsx`.
+- **TalktoFit 3D Assets (`public/talktofit-data/`)**: Runtime `clips/` (male & female `.bin` files for all 680 exercises), `rigs/`, `skins/`, `equipment/`, `catalog.json`, `TALKTOFIT-LICENSE.txt` (MIT), `PROVENANCE.md`, and `equipment/gym3d-LICENSE.txt` (MIT). Served via Workbox `CacheFirst` runtime caching (not precached).
 - **Nutrition Domain (`src/modules/nutrition/`)**:
   - Domain logic & shared state: `types.ts`, `constants.ts`, `nutritionMath.ts`, `hooks.ts`, `seedNutrition.ts`.
   - Components: `NutritionModuleView.tsx` composing `DailyFuelCard.tsx`, `QuickAddFoodDeck.tsx`, `LoggedMealsList.tsx`, `SevenDayConsistencyCard.tsx`, `CustomMacroModal.tsx`, and `NutritionTargetsModal.tsx`.
 
 ### Windows Rust Twin (`/home/antigravity/fitness-tracker-rs/src/`)
-- **Core Engine & Persistence**: `main.rs` (window & headless save CLI), `models.rs` (`camelCase` serde models matching Web IndexedDB), `progression.rs`, `records.rs`, `nutrition.rs`, `storage.rs` (atomic writes & v1/v2 import/merge), and `theme.rs`.
-- **Media & Seed Modules**: `media/mod.rs` & `media/diagrams.rs` (cached embedded GIF/JPG textures + 12 `egui::Painter` biomechanical diagrams); `seed/mod.rs`, `seed/workouts.rs`, & `seed/nutrition.rs`.
+- **Core Engine & Persistence**: `main.rs` (window & headless save CLI), `models.rs` (`camelCase` serde models including `TalktoFitExerciseRef`), `progression.rs`, `records.rs`, `nutrition.rs`, `storage.rs` (atomic writes, v1/v2 import/merge & catalog hydration on load), and `theme.rs`.
+- **Media & Seed Modules**: `media/mod.rs` & `media/diagrams.rs` (cached embedded GIF/JPG textures, 12 `egui::Painter` biomechanical diagrams, TalktoFit muscle shares & mistake checklists); `seed/mod.rs`, `seed/workouts.rs`, `seed/talktofit.rs` (embeds `catalog.json`), & `seed/nutrition.rs`.
 - **Application UI (`src/app/`)**:
-  - `state.rs`: View enums, per-tab UI state structs (`TrainUiState`, `ActiveWorkoutUiState`, `LibraryUiState`, `HistoryUiState`, `NutritionUiState`), and goal presets.
+  - `state.rs`: View enums, per-tab UI state structs (`TrainUiState`, `ActiveWorkoutUiState`, `LibraryUiState`, `HistoryUiState`, `NutritionUiState`) with pagination limits, and goal presets.
   - `mod.rs`: `IronPulseApp` state, cached `DerivedWorkoutCache` (`dirty` invalidation), shared workflow actions (`adjust_draft_set_weight`, `toggle_draft_set_complete`), and `eframe::App::ui` router.
-  - `shell.rs`, `train_view.rs`, `workout_view.rs`, `exercises_view.rs`, `history_view.rs`, `nutrition_view.rs`: Top/bottom bars, rest timer, toast banner, and the 4 feature views + active workout deck.
+  - `shell.rs`, `train_view.rs`, `workout_view.rs`, `exercises_view.rs`, `history_view.rs`, `nutrition_view.rs`: Top/bottom bars, rest timer, toast banner, and the 4 feature views + active workout deck (with paginated 680-exercise search/pickers).
 
 ---
 

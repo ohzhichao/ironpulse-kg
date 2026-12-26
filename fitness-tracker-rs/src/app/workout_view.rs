@@ -708,6 +708,7 @@ impl IronPulseApp {
         {
             self.workout_ui.picker_muscle = None;
             self.workout_ui.picker_query.clear();
+            self.workout_ui.picker_visible_limit = 60;
             self.workout_ui.show_add_exercise_modal = true;
         }
 
@@ -781,16 +782,20 @@ impl IronPulseApp {
                     });
                 });
                 ui.add_space(6.0);
-                ui.add(
+                let search_resp = ui.add(
                     egui::TextEdit::singleline(&mut self.workout_ui.picker_query)
-                        .hint_text("Search exercise name...")
+                        .hint_text("Search all 680+ exercises...")
                         .desired_width(f32::INFINITY),
                 );
+                if search_resp.changed() {
+                    self.workout_ui.picker_visible_limit = 60;
+                }
                 ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
                     if theme::pill_btn(ui, "All", self.workout_ui.picker_muscle.is_none()).clicked()
                     {
                         self.workout_ui.picker_muscle = None;
+                        self.workout_ui.picker_visible_limit = 60;
                     }
                     for m in MuscleGroup::ALL {
                         if theme::pill_btn(
@@ -801,6 +806,7 @@ impl IronPulseApp {
                         .clicked()
                         {
                             self.workout_ui.picker_muscle = Some(m);
+                            self.workout_ui.picker_visible_limit = 60;
                         }
                     }
                 });
@@ -824,11 +830,20 @@ impl IronPulseApp {
                     })
                     .cloned()
                     .collect();
+                let total_list = list.len();
+                let vis = self.workout_ui.picker_visible_limit.min(total_list);
+
+                ui.label(
+                    egui::RichText::new(format!("Showing {vis} of {total_list} exercises"))
+                        .size(11.5)
+                        .color(TEXT_SECONDARY),
+                );
+                ui.add_space(4.0);
 
                 egui::ScrollArea::vertical()
                     .max_height(320.0)
                     .show(ui, |ui| {
-                        for ex in list {
+                        for ex in list.into_iter().take(vis) {
                             let already_in = active_ids.contains(&ex.id);
                             theme::inset_frame().show(ui, |ui| {
                                 ui.horizontal(|ui| {
@@ -872,6 +887,18 @@ impl IronPulseApp {
                                 });
                             });
                             ui.add_space(4.0);
+                        }
+                        if total_list > vis {
+                            let rem = total_list - vis;
+                            if theme::secondary_btn(
+                                ui,
+                                &format!("Show More (+{} of {rem} remaining)", rem.min(60)),
+                                egui::vec2(ui.available_width(), 30.0),
+                            )
+                            .clicked()
+                            {
+                                self.workout_ui.picker_visible_limit += 60;
+                            }
                         }
                     });
             });

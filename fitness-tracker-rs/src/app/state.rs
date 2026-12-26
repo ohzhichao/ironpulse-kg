@@ -50,15 +50,28 @@ pub struct ToastState {
     pub expires_at: Instant,
 }
 
-#[derive(Default)]
 pub struct TrainUiState {
     pub show_routine_builder: bool,
     pub builder_name: String,
+    pub builder_query: String,
+    pub builder_visible_limit: usize,
     pub builder_configs: Vec<RoutineExerciseConfig>,
     pub confirm_delete_routine_id: Option<String>,
 }
 
-#[derive(Default)]
+impl Default for TrainUiState {
+    fn default() -> Self {
+        Self {
+            show_routine_builder: false,
+            builder_name: String::new(),
+            builder_query: String::new(),
+            builder_visible_limit: 60,
+            builder_configs: Vec::new(),
+            confirm_delete_routine_id: None,
+        }
+    }
+}
+
 pub struct ActiveWorkoutUiState {
     pub selected_set_ids: HashMap<String, String>,
     pub open_media_ids: HashSet<String>,
@@ -69,13 +82,34 @@ pub struct ActiveWorkoutUiState {
     pub show_add_exercise_modal: bool,
     pub picker_muscle: Option<MuscleGroup>,
     pub picker_query: String,
+    pub picker_visible_limit: usize,
     pub show_finish_modal: bool,
     pub finish_notes: String,
+}
+
+impl Default for ActiveWorkoutUiState {
+    fn default() -> Self {
+        Self {
+            selected_set_ids: HashMap::new(),
+            open_media_ids: HashSet::new(),
+            media_motion_mode: HashMap::new(),
+            show_weighted_bw: HashSet::new(),
+            confirm_discard_workout: false,
+            confirm_remove_active_ex_id: None,
+            show_add_exercise_modal: false,
+            picker_muscle: None,
+            picker_query: String::new(),
+            picker_visible_limit: 60,
+            show_finish_modal: false,
+            finish_notes: String::new(),
+        }
+    }
 }
 
 pub struct LibraryUiState {
     pub lib_muscle: Option<MuscleGroup>,
     pub lib_query: String,
+    pub lib_visible_limit: usize,
     pub open_rule_ids: HashSet<String>,
     pub open_media_ids: HashSet<String>,
     pub media_motion_mode: HashMap<String, bool>,
@@ -94,6 +128,7 @@ impl Default for LibraryUiState {
         Self {
             lib_muscle: None,
             lib_query: String::new(),
+            lib_visible_limit: 40,
             open_rule_ids: HashSet::new(),
             open_media_ids: HashSet::new(),
             media_motion_mode: HashMap::new(),

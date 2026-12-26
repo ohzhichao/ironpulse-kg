@@ -1,9 +1,20 @@
 import { useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Film, Image as ImageIcon, ImagePlus, Play, Upload, X } from 'lucide-react'
+import {
+  AlertTriangle,
+  Box,
+  CheckCircle2,
+  Film,
+  Image as ImageIcon,
+  ImagePlus,
+  Play,
+  Upload,
+  X,
+} from 'lucide-react'
 import { resolveAnimatedDemoSrc } from '../builtInAnimatedMedia'
 import { resolveExerciseMediaSrc } from '../builtInMedia'
 import type { Exercise, ExerciseArchetype } from '../types'
 import { ExerciseDiagramSvg } from './ExerciseDiagramSvg'
+import { TalktoFit3DViewer } from './TalktoFit3DViewer'
 
 interface ExerciseMediaDrawerProps {
   exercise: Exercise
@@ -11,7 +22,8 @@ interface ExerciseMediaDrawerProps {
 }
 
 export function ExerciseMediaDrawer({ exercise, onAttachMedia }: ExerciseMediaDrawerProps) {
-  const [viewMode, setViewMode] = useState<'motion' | 'still'>('motion')
+  const has3D = Boolean(exercise.talktofit)
+  const [viewMode, setViewMode] = useState<'3d' | 'motion' | 'still'>(has3D ? '3d' : 'motion')
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({})
   const [showUrlForm, setShowUrlForm] = useState(false)
   const [mediaUrl, setMediaUrl] = useState('')
@@ -160,6 +172,16 @@ export function ExerciseMediaDrawer({ exercise, onAttachMedia }: ExerciseMediaDr
   return (
     <div className="media-drawer" data-testid={`media-drawer-${exercise.id}`}>
       <div className="media-mode-bar" role="group" aria-label="Visual display mode">
+        {has3D && (
+          <button
+            type="button"
+            id={`btn-media-3d-${exercise.id}`}
+            className={`pill-btn ${viewMode === '3d' ? 'is-active' : ''}`}
+            onClick={() => setViewMode('3d')}
+          >
+            <Box size={13} /> 3D Interactive
+          </button>
+        )}
         <button
           type="button"
           id={`btn-media-motion-${exercise.id}`}
@@ -178,12 +200,16 @@ export function ExerciseMediaDrawer({ exercise, onAttachMedia }: ExerciseMediaDr
         </button>
       </div>
 
-      <div className="media-visual-frame">
-        {renderVisual()}
-        <span className="media-kind-badge" data-testid={`media-badge-${exercise.id}`}>
-          {badgeLabel}
-        </span>
-      </div>
+      {viewMode === '3d' && exercise.talktofit ? (
+        <TalktoFit3DViewer talktofit={exercise.talktofit} exerciseName={exercise.name} />
+      ) : (
+        <div className="media-visual-frame">
+          {renderVisual()}
+          <span className="media-kind-badge" data-testid={`media-badge-${exercise.id}`}>
+            {badgeLabel}
+          </span>
+        </div>
+      )}
 
       <div className="media-cues-panel">
         <div className="media-muscle-row">

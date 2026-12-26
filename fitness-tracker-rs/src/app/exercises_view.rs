@@ -44,23 +44,28 @@ impl IronPulseApp {
         });
 
         ui.add_space(8.0);
-        ui.add(
+        let search_resp = ui.add(
             egui::TextEdit::singleline(&mut self.library_ui.lib_query)
-                .hint_text("Search exercise library...")
+                .hint_text("Search all 680+ exercises...")
                 .desired_width(f32::INFINITY),
         );
+        if search_resp.changed() {
+            self.library_ui.lib_visible_limit = 40;
+        }
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
             if theme::pill_btn(ui, "All", self.library_ui.lib_muscle.is_none()).clicked() {
                 self.library_ui.lib_muscle = None;
+                self.library_ui.lib_visible_limit = 40;
             }
             for m in MuscleGroup::ALL {
                 if theme::pill_btn(ui, m.label(), self.library_ui.lib_muscle == Some(m)).clicked() {
                     self.library_ui.lib_muscle = Some(m);
+                    self.library_ui.lib_visible_limit = 40;
                 }
             }
         });
-        ui.add_space(10.0);
+        ui.add_space(8.0);
 
         let suggestions = self.derived.suggestions.clone();
         let records = self.derived.records.clone();
@@ -77,11 +82,23 @@ impl IronPulseApp {
             })
             .cloned()
             .collect();
+        let total_filtered = filtered.len();
+        let visible_limit = self.library_ui.lib_visible_limit.min(total_filtered);
+
+        ui.label(
+            egui::RichText::new(format!(
+                "Showing {visible_limit} of {total_filtered} exercises ({} total in library)",
+                self.state.exercises.len()
+            ))
+            .size(12.0)
+            .color(TEXT_SECONDARY),
+        );
+        ui.add_space(6.0);
 
         let mut updated_rule: Option<(String, ProgressionRule)> = None;
         let mut attach_media_for: Option<String> = None;
 
-        for ex in &filtered {
+        for ex in filtered.iter().take(visible_limit) {
             let sug = suggestions.get(&ex.id);
             let rec = records.get(&ex.id);
 
@@ -279,6 +296,21 @@ impl IronPulseApp {
             ui.add_space(8.0);
         }
 
+        if total_filtered > visible_limit {
+            let remaining = total_filtered - visible_limit;
+            let step = remaining.min(40);
+            if theme::secondary_btn(
+                ui,
+                &format!("Show More (+{step} of {remaining} remaining)"),
+                egui::vec2(ui.available_width().min(320.0), 34.0),
+            )
+            .clicked()
+            {
+                self.library_ui.lib_visible_limit += 40;
+            }
+            ui.add_space(8.0);
+        }
+
         if let Some((ex_id, rule)) = updated_rule {
             if let Some(ex) = self.state.exercises.iter_mut().find(|e| e.id == ex_id) {
                 ex.default_progression = rule;
@@ -467,6 +499,7 @@ impl IronPulseApp {
                     next_exercise_id: None,
                 },
                 is_custom: Some(true),
+                talktofit: None,
             });
             self.library_ui.show_create_exercise_modal = false;
             self.save_now();

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Check, Minus, Play, Plus, Sparkles, Trash2, Utensils, X } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Check, Minus, Play, Plus, Search, Sparkles, Trash2, Utensils, X } from 'lucide-react'
 import type {
   ActiveWorkoutDraft,
   Exercise,
@@ -48,6 +48,16 @@ export function TrainHomeView({
   const [routineName, setRoutineName] = useState('')
   const [selectedConfigs, setSelectedConfigs] = useState<RoutineExerciseConfig[]>([])
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [builderQuery, setBuilderQuery] = useState('')
+  const [builderVisibleCount, setBuilderVisibleCount] = useState(60)
+
+  const filteredBuilderExercises = useMemo(() => {
+    const q = builderQuery.trim().toLowerCase()
+    if (!q) return exercises
+    return exercises.filter((ex) => ex.name.toLowerCase().includes(q))
+  }, [exercises, builderQuery])
+
+  const visibleBuilderExercises = filteredBuilderExercises.slice(0, builderVisibleCount)
 
   const toggleExerciseInBuilder = (exerciseId: string) => {
     setSelectedConfigs((prev) => {
@@ -298,12 +308,37 @@ export function TrainHomeView({
               />
             </div>
 
+            <div style={{ position: 'relative' }}>
+              <Search
+                size={16}
+                style={{
+                  position: 'absolute',
+                  left: 12,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  color: 'var(--text-muted)',
+                }}
+              />
+              <input
+                type="text"
+                className="text-input"
+                style={{ paddingLeft: 36 }}
+                placeholder="Search all 680+ exercises..."
+                value={builderQuery}
+                onChange={(e) => {
+                  setBuilderQuery(e.target.value)
+                  setBuilderVisibleCount(60)
+                }}
+              />
+            </div>
+
             <div className="control-label">
-              Tap exercises to include ({selectedConfigs.length} selected)
+              Tap exercises to include ({selectedConfigs.length} selected • showing{' '}
+              {visibleBuilderExercises.length} of {filteredBuilderExercises.length})
             </div>
 
             <div className="picker-list">
-              {exercises.map((ex) => {
+              {visibleBuilderExercises.map((ex) => {
                 const found = selectedConfigs.find((c) => c.exerciseId === ex.id)
                 return (
                   <div
@@ -360,6 +395,16 @@ export function TrainHomeView({
                   </div>
                 )
               })}
+              {filteredBuilderExercises.length > builderVisibleCount && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm btn-full"
+                  onClick={() => setBuilderVisibleCount((c) => c + 60)}
+                >
+                  Show More (+
+                  {Math.min(60, filteredBuilderExercises.length - builderVisibleCount)} remaining)
+                </button>
+              )}
             </div>
 
             <button

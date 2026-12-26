@@ -40,10 +40,11 @@ This document compares the **Web PWA** (`fitness-tracker/`) and the **Windows Ru
 
 | Feature | Web PWA (`fitness-tracker/`) | Windows Rust Twin (`fitness-tracker-rs/`) | Parity |
 |---|---|---|---|
-| 19 seeded exercises across Chest, Back, Legs, Shoulders, Arms & Core | Yes (`seedData.ts`) | Yes (`seed/workouts.rs`) | **1:1** |
-| Search input & muscle-group filter pills | Yes (`ExercisesView.tsx`) | Yes (`exercises_view.rs`) | **1:1** |
+| 680 exercises (19 curated starters + 661 TalktoFit catalog movements across Chest, Back, Legs, Shoulders, Arms & Core) | Yes (`talktofitCatalog.ts`) | Yes (`seed/talktofit.rs`) | **1:1** |
+| Search input, muscle-group filter pills & paginated rendering (`40` / `60` per page) | Yes (`ExercisesView.tsx`, `AddExerciseModal.tsx`, `TrainHomeView.tsx`) | Yes (`exercises_view.rs`, `workout_view.rs`, `train_view.rs`) | **1:1** |
 | Custom Exercise creation modal | Yes (`CreateExerciseModal.tsx`) | Yes (`exercises_view.rs`) | **1:1** |
-| `How it works` drawer with `Motion/Animated` vs `Still Picture` toggle, cues & common mistake | Yes (`ExerciseMediaDrawer.tsx`) | Yes (`media/mod.rs`) | **1:1** |
+| `How it works` drawer with `3D Interactive` / `Motion Demo` / `Still Picture` toggle, muscle shares, cues & common mistakes | Yes (`ExerciseMediaDrawer.tsx` + `TalktoFit3DViewer.tsx`) | Motion/Still + Muscle Shares & Common Mistakes (`media/mod.rs`) | **Platform diff** |
+| Interactive Three.js 3D exercise player (orbit/zoom, Male/Female body, speed, muscle highlight, Correct vs Mistake) | Yes (`talktofitPlayer/`, `public/talktofit-data/`) | Catalog metadata, muscle shares & mistake guides synced | **Platform diff** |
 | 4 embedded real exercise JPG + animated GIF pairs (`bench-press`, `barbell-squat`, `barbell-row`, `push-up`) | Bundled via Vite (`src/assets/exercises/`) | Embedded via `include_bytes!` from `../fitness-tracker/src/assets/exercises/` | **1:1** |
 | 12 biomechanical vector movement diagrams | SVG (`ExerciseDiagramSvg.tsx`) | Native `egui::Painter` (`media/diagrams.rs`) | **1:1** |
 | Attach custom picture / GIF (saved as Base64 data URI inside JSON backup) | Local file upload + remote URL paste | Native `rfd` file dialog (100% offline) | **Platform diff** |
@@ -78,8 +79,8 @@ This document compares the **Web PWA** (`fitness-tracker/`) and the **Windows Ru
 
 | Feature | Web PWA (`fitness-tracker/`) | Windows Rust Twin (`fitness-tracker-rs/`) | Parity |
 |---|---|---|---|
-| Offline-first local persistence | IndexedDB via Dexie (`db.ts`) + Service Worker PWA | Atomic `.json.tmp` autosave (`%APPDATA%\IronPulseKg\` or portable `./ironpulse-kg-save.json`) | **Platform diff** |
-| Unified `BackupPayload` v2 `.json` Export, Replace & Merge (backward-compatible with v1) | Yes (`backup.ts`) | Yes (`storage.rs`) | **1:1** |
+| Offline-first local persistence | IndexedDB via Dexie (`db.ts`) + Service Worker PWA (`CacheFirst` runtime cache for 3D clips) | Atomic `.json.tmp` autosave (`%APPDATA%\IronPulseKg\` or portable `./ironpulse-kg-save.json`) | **Platform diff** |
+| Unified `BackupPayload` v2 `.json` Export, Replace & Merge (backward-compatible with v1, preserves `talktofit` metadata) | Yes (`backup.ts`) | Yes (`storage.rs`) | **1:1** |
 | Workouts CSV (`kg`) & Nutrition CSV exports | Yes | Yes | **1:1** |
 | Headless save verification CLI (`--export-default-save`, `--verify-import`, `--save-path`) | N/A (tested via Vitest calling Rust binary) | Yes (`main.rs`) | **Platform diff** |
 | Cross-runtime automated round-trip test (`backup.test.ts`) | Executes `../fitness-tracker-rs/target/release/ironpulse-kg` | CLI tested by Web test suite | **1:1** |
@@ -88,7 +89,8 @@ This document compares the **Web PWA** (`fitness-tracker/`) and the **Windows Ru
 
 ## Intentional Platform Differences Summary
 
-1. **Storage engine**: Browser IndexedDB/PWA vs native atomic JSON file writes (plus portable USB/cloud folder mode).
-2. **Custom media URL input**: The Web app supports pasting remote image/GIF URLs in addition to local file uploads; the Rust twin intentionally restricts to local file uploads (`rfd`) to remain 100% offline.
-3. **Starter routine deletion & freestyle preload**: The Rust twin lets you delete any routine (including starter templates) and opens an empty freestyle workout with 0 exercises; the Web PWA protects starter templates from deletion and preloads the first exercise on freestyle start.
-4. **Haptics & CLI**: Mobile browser vibration only applies to the Web PWA; `--export-default-save`, `--verify-import`, and `--save-path` CLI flags are specific to the native binary.
+1. **Storage engine**: Browser IndexedDB/PWA (with Workbox `CacheFirst` runtime caching for `talktofit-data/`) vs native atomic JSON file writes (plus portable USB/cloud folder mode).
+2. **3D Player vs Metadata Sync**: The Web PWA embeds the interactive Three.js `TalktoFit3DViewer` (orbit/zoom, Male/Female body, speed, muscle highlight, Correct vs Mistake comparisons); the Windows Rust twin syncs the identical 680-exercise catalog, muscle activation percentages, and common mistake guides inside its `How it works` drawer while keeping its lightweight single-`.exe` footprint.
+3. **Custom media URL input**: The Web app supports pasting remote image/GIF URLs in addition to local file uploads; the Rust twin intentionally restricts to local file uploads (`rfd`) to remain 100% offline.
+4. **Starter routine deletion & freestyle preload**: The Rust twin lets you delete any routine (including starter templates) and opens an empty freestyle workout with 0 exercises; the Web PWA protects starter templates from deletion and preloads the first exercise on freestyle start.
+5. **Haptics & CLI**: Mobile browser vibration only applies to the Web PWA; `--export-default-save`, `--verify-import`, and `--save-path` CLI flags are specific to the native binary.

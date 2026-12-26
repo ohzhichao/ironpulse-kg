@@ -18,6 +18,7 @@ export function AddExerciseModal({
 }: AddExerciseModalProps) {
   const [pickerMuscle, setPickerMuscle] = useState<'all' | MuscleGroup>('all')
   const [pickerQuery, setPickerQuery] = useState('')
+  const [visibleCount, setVisibleCount] = useState(60)
 
   const filteredPickerExercises = useMemo(() => {
     const query = pickerQuery.trim().toLowerCase()
@@ -28,11 +29,13 @@ export function AddExerciseModal({
     })
   }, [exercises, pickerMuscle, pickerQuery])
 
+  const visiblePickerExercises = filteredPickerExercises.slice(0, visibleCount)
+
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Add exercise">
       <div className="modal-sheet">
         <div className="modal-header">
-          <h3 className="modal-title">Add Exercise</h3>
+          <h3 className="modal-title">Add Exercise ({filteredPickerExercises.length})</h3>
           <button
             type="button"
             className="btn btn-ghost btn-icon-sm"
@@ -58,9 +61,12 @@ export function AddExerciseModal({
             type="text"
             className="text-input"
             style={{ paddingLeft: 36 }}
-            placeholder="Search exercises (optional)..."
+            placeholder="Search all 680+ exercises..."
             value={pickerQuery}
-            onChange={(e) => setPickerQuery(e.target.value)}
+            onChange={(e) => {
+              setPickerQuery(e.target.value)
+              setVisibleCount(60)
+            }}
           />
         </div>
 
@@ -70,7 +76,10 @@ export function AddExerciseModal({
               key={filter.value}
               type="button"
               className={`pill-btn ${pickerMuscle === filter.value ? 'is-active' : ''}`}
-              onClick={() => setPickerMuscle(filter.value)}
+              onClick={() => {
+                setPickerMuscle(filter.value)
+                setVisibleCount(60)
+              }}
             >
               {filter.label}
             </button>
@@ -78,7 +87,7 @@ export function AddExerciseModal({
         </div>
 
         <div className="picker-list">
-          {filteredPickerExercises.map((ex) => {
+          {visiblePickerExercises.map((ex) => {
             const suggestion = suggestions[ex.id]
             return (
               <button
@@ -88,7 +97,10 @@ export function AddExerciseModal({
                 onClick={() => onSelectExercise(ex)}
               >
                 <div className="picker-row-main">
-                  <span className="picker-row-name">{ex.name}</span>
+                  <span className="picker-row-name" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    {ex.name}
+                    {ex.talktofit && <span className="ttf-3d-badge">3D</span>}
+                  </span>
                   <span className="picker-row-sub">
                     {ex.primaryMuscle} • {ex.equipment}
                   </span>
@@ -99,6 +111,15 @@ export function AddExerciseModal({
               </button>
             )
           })}
+          {filteredPickerExercises.length > visibleCount && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm btn-full"
+              onClick={() => setVisibleCount((c) => c + 60)}
+            >
+              Show More (+{Math.min(60, filteredPickerExercises.length - visibleCount)} remaining)
+            </button>
+          )}
         </div>
       </div>
     </div>

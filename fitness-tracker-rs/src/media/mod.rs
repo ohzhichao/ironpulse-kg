@@ -340,6 +340,45 @@ pub fn render_exercise_media_drawer(
             }
         }
 
+        if let Some(ttf) = &exercise.talktofit {
+            if !ttf.muscles.is_empty() {
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new("TARGET MUSCLES")
+                        .size(11.0)
+                        .color(TEXT_SECONDARY)
+                        .strong(),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    for m in &ttf.muscles {
+                        let pct = (m.share * 100.0).round() as i32;
+                        theme::badge_chip(
+                            ui,
+                            &format!("{} {pct}%", m.name),
+                            theme::EMERALD_SOFT,
+                            EMERALD,
+                        );
+                    }
+                });
+            }
+            if !ttf.mistakes.is_empty() {
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new("COMMON MISTAKES")
+                        .size(11.0)
+                        .color(AMBER)
+                        .strong(),
+                );
+                for mistake in &ttf.mistakes {
+                    ui.label(
+                        egui::RichText::new(format!("• {} ({})", mistake.label, mistake.region))
+                            .color(TEXT_PRIMARY)
+                            .size(12.5),
+                    );
+                }
+            }
+        }
+
         if !exercise.common_mistake.trim().is_empty() {
             ui.add_space(6.0);
             theme::banner_frame(theme::AMBER_SOFT, AMBER.gamma_multiply(0.5)).show(ui, |ui| {

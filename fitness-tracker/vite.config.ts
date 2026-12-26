@@ -27,11 +27,32 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,jpg,png,woff2}'],
+        globIgnores: ['talktofit-data/**'],
+        runtimeCaching: [
+          {
+            urlPattern: /\/talktofit-data\/.*/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'talktofit-3d-data',
+              expiration: {
+                maxEntries: 200,
+                maxAgeSeconds: 60 * 60 * 24 * 30,
+              },
+            },
+          },
+        ],
       },
     }),
   ],
   build: {
-    chunkSizeWarningLimit: 1200,
+    chunkSizeWarningLimit: 1600,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/three')) return 'three'
+        },
+      },
+    },
   },
   test: {
     environment: 'node',

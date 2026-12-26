@@ -34,6 +34,7 @@ export function ExercisesView({
   const [openMediaIds, setOpenMediaIds] = useState<Record<string, boolean>>({})
   const [openRuleIds, setOpenRuleIds] = useState<Record<string, boolean>>({})
   const [showCreateModal, setShowCreateModal] = useState(false)
+  const [visibleCount, setVisibleCount] = useState(40)
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -43,6 +44,8 @@ export function ExercisesView({
       return true
     })
   }, [exercises, selectedMuscle, query])
+
+  const visibleExercises = filtered.slice(0, visibleCount)
 
   const adjustRule = async (exercise: Exercise, patch: Partial<ProgressionRule>) => {
     const next: ProgressionRule = {
@@ -61,7 +64,7 @@ export function ExercisesView({
         <div>
           <h1 className="page-title">Exercise Library</h1>
           <p className="page-subtitle">
-            Visual form guides, double-progression rules in kg, and custom movements.
+            {exercises.length} movements with interactive 3D guides, muscle shares, and kg progression rules.
           </p>
         </div>
 
@@ -91,9 +94,12 @@ export function ExercisesView({
           id="input-search-exercises"
           className="text-input"
           style={{ paddingLeft: 36 }}
-          placeholder="Search exercises..."
+          placeholder="Search all 680+ exercises..."
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setVisibleCount(40)
+          }}
         />
       </div>
 
@@ -104,15 +110,24 @@ export function ExercisesView({
             type="button"
             id={`filter-muscle-${f.value}`}
             className={`pill-btn ${selectedMuscle === f.value ? 'is-active' : ''}`}
-            onClick={() => setSelectedMuscle(f.value)}
+            onClick={() => {
+              setSelectedMuscle(f.value)
+              setVisibleCount(40)
+            }}
           >
             {f.label}
           </button>
         ))}
       </div>
 
+      <div className="section-heading-row" style={{ marginTop: 0, marginBottom: 10 }}>
+        <span className="exercise-card-meta">
+          Showing {visibleExercises.length} of {filtered.length} exercises
+        </span>
+      </div>
+
       <div className="exercises-grid">
-        {filtered.map((ex) => {
+        {visibleExercises.map((ex) => {
           const suggestion = suggestions[ex.id]
           const rule = ex.defaultProgression
           const isMediaOpen = Boolean(openMediaIds[ex.id])
@@ -122,7 +137,10 @@ export function ExercisesView({
             <article key={ex.id} className="exercise-lib-card" data-testid={`library-card-${ex.id}`}>
               <div className="exercise-card-header">
                 <div>
-                  <h2 className="exercise-card-title">{ex.name}</h2>
+                  <h2 className="exercise-card-title" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span>{ex.name}</span>
+                    {ex.talktofit && <span className="ttf-3d-badge">3D</span>}
+                  </h2>
                   <p className="exercise-card-meta">
                     {ex.primaryMuscle} • {ex.equipment} • {rule.targetSets}×{rule.minReps}–
                     {rule.maxReps} reps
@@ -194,6 +212,20 @@ export function ExercisesView({
           )
         })}
       </div>
+
+      {filtered.length > visibleCount && (
+        <div style={{ marginTop: 14, display: 'flex', justifyContent: 'center' }}>
+          <button
+            type="button"
+            id="btn-load-more-exercises"
+            className="btn btn-secondary"
+            onClick={() => setVisibleCount((c) => c + 40)}
+          >
+            Load More (+{Math.min(40, filtered.length - visibleCount)} of{' '}
+            {filtered.length - visibleCount} remaining)
+          </button>
+        </div>
+      )}
 
       {showCreateModal && (
         <CreateExerciseModal

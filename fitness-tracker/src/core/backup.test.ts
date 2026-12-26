@@ -84,7 +84,11 @@ describe('Bidirectional Web <-> Windows Rust Save Transfer', () => {
 
       expect(webParsed.version).toBe(2)
       expect(webParsed.unit).toBe('kg')
-      expect(webParsed.data.exercises.length).toBe(19)
+      expect(webParsed.data.exercises.length).toBe(680)
+      const bench = webParsed.data.exercises.find((e) => e.id === 'bb-bench-press')
+      expect(bench?.talktofit?.id).toBe('barbell-bench-press')
+      const extraTtf = webParsed.data.exercises.find((e) => e.id.startsWith('ttf-'))
+      expect(extraTtf?.talktofit?.muscles.length).toBeGreaterThan(0)
       expect(webParsed.data.routines.length).toBe(4)
       expect(webParsed.data.sessions.length).toBe(3)
       expect(webParsed.data.foodPresets?.length).toBe(16)
@@ -175,7 +179,7 @@ describe('Bidirectional Web <-> Windows Rust Save Transfer', () => {
       }
 
       expect(summary.ok).toBe(true)
-      expect(summary.exercises).toBe(19)
+      expect(summary.exercises).toBe(680)
       expect(summary.routines).toBe(4)
       expect(summary.sessions).toBe(4)
       expect(summary.sets).toBe(webParsed.data.sets.length + 1)

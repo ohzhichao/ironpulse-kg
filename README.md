@@ -11,7 +11,7 @@ See **[`FEATURE_COMPARISON.md`](./FEATURE_COMPARISON.md)** for the full side-by-
 
 ## Why a Single Monorepo?
 
-1. **Shared Media Assets**: `fitness-tracker-rs/src/media/mod.rs` embeds the 4 exercise JPG/GIF pairs directly from `../fitness-tracker/src/assets/exercises/` via `include_bytes!`.
+1. **Shared Media & 3D Catalog Assets**: `fitness-tracker-rs` embeds the 4 exercise JPG/GIF pairs from `../fitness-tracker/src/assets/exercises/` and the 680-exercise TalktoFit catalog from `../fitness-tracker/public/talktofit-data/catalog.json`.
 2. **Cross-Runtime Save Verification**: `fitness-tracker/src/core/backup.test.ts` runs bidirectional JSON save round-trip tests directly against `../fitness-tracker-rs/target/release/ironpulse-kg`.
 
 ---
@@ -22,21 +22,29 @@ See **[`FEATURE_COMPARISON.md`](./FEATURE_COMPARISON.md)** for the full side-by-
 ironpulse-kg/
 ├── FEATURE_COMPARISON.md            # Complete feature set list & parity comparison
 ├── README.md                        # Monorepo overview & build instructions
-├── fitness-tracker/                 # Web PWA (React, TypeScript, Vite, Dexie)
+├── fitness-tracker/                 # Web PWA (React, TypeScript, Vite, Dexie, Three.js)
+│   ├── public/talktofit-data/       # 680 TalktoFit 3D clips, rigs, skins, equipment & MIT licenses
 │   └── src/
 │       ├── components/              # App chrome (BottomNavBar, RestTimerBar, WorkoutConflictModal)
 │       ├── core/                    # IndexedDB, date helpers, JSON v1/v2 backup & CSV export
-│       ├── modules/workouts/        # Routines, active workout logger, progression, PRs, charts
+│       ├── modules/workouts/        # Routines, 680-ex catalog, Three.js 3D player, progression, PRs, charts
 │       ├── modules/nutrition/       # Macros, hydration, meal presets, 7-day consistency
 │       └── styles/                  # Modular Vanilla CSS (tokens, layout, components, workouts, nutrition)
 └── fitness-tracker-rs/              # Windows Rust Digital Twin (eframe/egui)
     ├── PARITY_AND_SAVE_TRANSFER.md  # Parity matrix, module guide & save transfer instructions
     └── src/
-        ├── app/                     # Modular UI state, cache & 6 view modules
-        ├── media/                   # Texture/GIF cache & 12 egui::Painter diagrams
-        ├── seed/                    # Starter workouts, exercises & food presets
+        ├── app/                     # Modular UI state, cache & 6 paginated view modules
+        ├── media/                   # Texture/GIF cache, 12 diagrams, muscle shares & mistakes
+        ├── seed/                    # Starter workouts, 680-ex TalktoFit catalog & food presets
         └── {models,progression,records,nutrition,storage,theme}.rs
 ```
+
+---
+
+## Third-Party Licenses & Attribution
+
+- **3D Exercises, Rigs, Skins & Web Player**: [cihataykas/talktofit-3d-exercises](https://github.com/cihataykas/talktofit-3d-exercises) (MIT License — see `fitness-tracker/public/talktofit-data/TALKTOFIT-LICENSE.txt` and `PROVENANCE.md`).
+- **Gym Machine Meshes (`equipment/gym-*`)**: [devteamdrew/gym3d](https://github.com/devteamdrew/gym3d) (MIT License — see `fitness-tracker/public/talktofit-data/equipment/gym3d-LICENSE.txt`).
 
 ---
 

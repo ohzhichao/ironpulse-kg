@@ -239,6 +239,31 @@ pub struct ProgressionRule {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TalktoFitMuscleShare {
+    pub name: String,
+    pub share: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TalktoFitMistake {
+    pub id: String,
+    pub region: String,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TalktoFitExerciseRef {
+    pub id: String,
+    #[serde(default)]
+    pub muscles: Vec<TalktoFitMuscleShare>,
+    #[serde(default)]
+    pub mistakes: Vec<TalktoFitMistake>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Exercise {
     pub id: String,
     pub name: String,
@@ -256,6 +281,8 @@ pub struct Exercise {
     pub default_progression: ProgressionRule,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_custom: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub talktofit: Option<TalktoFitExerciseRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
