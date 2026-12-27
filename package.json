@@ -1,0 +1,9 @@
+{
+  "name": "ironpulse-kg",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "cargo clippy --manifest-path fitness-tracker-rs/Cargo.toml --all-targets -- -D warnings && cargo test --manifest-path fitness-tracker-rs/Cargo.toml && npm --prefix fitness-tracker run lint && npm --prefix fitness-tracker test",
+    "audit:empirics": "node scripts/audit-empirics.mjs"
+  }
+}

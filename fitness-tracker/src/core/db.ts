@@ -1,4 +1,4 @@
-import Dexie, { type Table } from 'dexie'
+import { Dexie, type Table } from 'dexie'
 import type { UserPreferences } from './types'
 import {
   STARTER_FOOD_PRESETS,
@@ -16,7 +16,12 @@ import {
   buildBaselineSampleSession,
   buildSampleHistory,
 } from '../modules/workouts/seedData'
-import { ENRICHED_STARTER_EXERCISES, TALKTOFIT_CATALOG_BY_ID } from '../modules/workouts/talktofitCatalog'
+import {
+  ENRICHED_STARTER_EXERCISES,
+  STARTER_TO_TALKTOFIT_ID,
+  loadFullTalktoFitCatalog,
+} from '../modules/workouts/talktofitCatalog'
+import { STARTER_TALKTOFIT_REFS } from '../modules/workouts/starterTalktofitRefs'
 import type {
   ActiveWorkoutDraft,
   Exercise,
@@ -69,6 +74,7 @@ let seedPromise: Promise<void> | null = null
 export function seedDatabaseIfEmpty(): Promise<void> {
   if (!seedPromise) {
     seedPromise = (async () => {
+      let needsCatalogBackfill = false
       await db.transaction(
         'rw',
         [
@@ -91,9 +97,12 @@ export function seedDatabaseIfEmpty(): Promise<void> {
             const toPut: Exercise[] = []
             for (const ex of existingExercises) {
               if (!ex.talktofit) {
-                const catalogMatch = TALKTOFIT_CATALOG_BY_ID.get(ex.id)
-                if (catalogMatch?.talktofit) {
-                  toPut.push({ ...ex, talktofit: catalogMatch.talktofit })
+                const mappedId = STARTER_TO_TALKTOFIT_ID[ex.id]
+                const starterRef = mappedId ? STARTER_TALKTOFIT_REFS[mappedId] : undefined
+                if (starterRef) {
+                  toPut.push({ ...ex, talktofit: starterRef })
+                } else if (ex.id.startsWith('ttf-')) {
+                  needsCatalogBackfill = true
                 }
               }
             }
@@ -153,6 +162,28 @@ export function seedDatabaseIfEmpty(): Promise<void> {
           }
         },
       )
+
+      if (needsCatalogBackfill) {
+        try {
+          const catalog = await loadFullTalktoFitCatalog()
+          const byId = new Map(catalog.map((ex) => [ex.id, ex]))
+          const allExercises = await db.exercises.toArray()
+          const toPut: Exercise[] = []
+          for (const ex of allExercises) {
+            if (!ex.talktofit && ex.id.startsWith('ttf-')) {
+              const match = byId.get(ex.id)
+              if (match?.talktofit) {
+                toPut.push({ ...ex, talktofit: match.talktofit })
+              }
+            }
+          }
+          if (toPut.length > 0) {
+            await db.exercises.bulkPut(toPut)
+          }
+        } catch {
+          // Non-fatal when offline before catalog.json is cached
+        }
+      }
     })()
   }
   return seedPromise

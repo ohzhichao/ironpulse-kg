@@ -4,8 +4,9 @@ import { db } from '../../core/db'
 import { calculateProgressionSuggestion, type SessionHistorySlice } from './progression'
 import {
   computeAllExerciseRecords,
-  evaluateSessionPRs,
+  evaluateAllSessionPRs,
   type ExerciseRecordSummary,
+  type PRBaseline,
   type SessionPRResult,
 } from './records'
 import type {
@@ -29,6 +30,7 @@ export interface WorkoutStoreState {
   setsBySessionId: Map<string, WorkoutSet[]>
   recordsByExercise: Record<string, ExerciseRecordSummary>
   prBySessionId: Record<string, SessionPRResult>
+  prBaselines: ReadonlyMap<string, PRBaseline>
 }
 
 export function useWorkoutStore(): WorkoutStoreState {
@@ -69,22 +71,42 @@ export function useWorkoutStore(): WorkoutStoreState {
     const record: Record<string, ProgressionSuggestion> = {}
     if (!exercises || !sessions || !sets) return record
 
-    const completedSessions = sessions.filter((s) => Boolean(s.completedAt))
+    // Single linear pass grouping working sets into exercise -> session slices
+    const slicesByExercise = new Map<string, SessionHistorySlice[]>()
+    for (const session of sessions) {
+      if (!session.completedAt) continue
+      const sessionSets = setsBySessionId.get(session.id)
+      if (!sessionSets || sessionSets.length === 0) continue
 
-    for (const ex of exercises) {
-      const historySlices: SessionHistorySlice[] = []
-      for (const session of completedSessions) {
-        const sessionSets = setsBySessionId.get(session.id) ?? []
-        const matchingSets = sessionSets.filter((s) => s.exerciseId === ex.id)
-        if (matchingSets.length > 0) {
-          historySlices.push({
-            sessionId: session.id,
-            date: session.date,
-            sets: matchingSets,
-          })
+      const perExercise = new Map<string, WorkoutSet[]>()
+      for (const s of sessionSets) {
+        let bucket = perExercise.get(s.exerciseId)
+        if (!bucket) {
+          bucket = [s]
+          perExercise.set(s.exerciseId, bucket)
+        } else {
+          bucket.push(s)
         }
       }
-      record[ex.id] = calculateProgressionSuggestion(ex, historySlices)
+
+      for (const [exerciseId, matchingSets] of perExercise) {
+        let slices = slicesByExercise.get(exerciseId)
+        const slice: SessionHistorySlice = {
+          sessionId: session.id,
+          date: session.date,
+          sets: matchingSets,
+        }
+        if (!slices) {
+          slices = [slice]
+          slicesByExercise.set(exerciseId, slices)
+        } else {
+          slices.push(slice)
+        }
+      }
+    }
+
+    for (const ex of exercises) {
+      record[ex.id] = calculateProgressionSuggestion(ex, slicesByExercise.get(ex.id) ?? [])
     }
 
     return record
@@ -95,21 +117,14 @@ export function useWorkoutStore(): WorkoutStoreState {
     return computeAllExerciseRecords(sessions, setsBySessionId)
   }, [sessions, sets, setsBySessionId])
 
-  const prBySessionId = useMemo(() => {
-    const map: Record<string, SessionPRResult> = {}
-    if (!sessions || !sets) return map
-    const completed = sessions.filter((s) => Boolean(s.completedAt))
-    for (const session of completed) {
-      map[session.id] = evaluateSessionPRs(
-        session.startedAt,
-        setsBySessionId.get(session.id) ?? [],
-        completed,
-        setsBySessionId,
-        exerciseMap,
-        session.id,
-      )
+  const { prBySessionId, baselinesByExercise } = useMemo(() => {
+    if (!sessions || !sets) {
+      return {
+        prBySessionId: {} as Record<string, SessionPRResult>,
+        baselinesByExercise: new Map<string, PRBaseline>(),
+      }
     }
-    return map
+    return evaluateAllSessionPRs(sessions, setsBySessionId, exerciseMap)
   }, [sessions, sets, setsBySessionId, exerciseMap])
 
   return {
@@ -124,5 +139,6 @@ export function useWorkoutStore(): WorkoutStoreState {
     setsBySessionId,
     recordsByExercise,
     prBySessionId,
+    prBaselines: baselinesByExercise,
   }
 }

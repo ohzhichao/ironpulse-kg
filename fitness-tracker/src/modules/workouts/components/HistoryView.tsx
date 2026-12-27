@@ -312,9 +312,10 @@ export function HistoryView({
                   const exName = exerciseMap.get(exerciseId)?.name ?? exerciseId
                   const ordered = [...exSets].sort((a, b) => a.setNumber - b.setNumber)
                   const weights = ordered.map((s) => s.weightKg)
-                  const allSame = weights.every((w) => w === weights[0])
+                  const firstWeight = weights[0] ?? 0
+                  const allSame = weights.every((w) => w === firstWeight)
                   const summaryStr = allSame
-                    ? `${weights[0] > 0 ? `${weights[0]} kg` : 'BW'} × ${ordered
+                    ? `${firstWeight > 0 ? `${firstWeight} kg` : 'BW'} × ${ordered
                         .map((s) => s.reps)
                         .join(', ')}`
                     : ordered

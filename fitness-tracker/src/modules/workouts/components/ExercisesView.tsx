@@ -173,18 +173,20 @@ export function ExercisesView({
                 )}
               </div>
 
-              {recordsByExercise[ex.id] && (
-                <div className="exercise-pr-row" data-testid={`lib-pr-${ex.id}`}>
-                  <Award size={14} style={{ color: 'var(--amber)', flexShrink: 0 }} />
-                  <span>
-                    {recordsByExercise[ex.id].heaviestWeightKg > 0
-                      ? `PR: ${recordsByExercise[ex.id].heaviestWeightKg} kg × ${
-                          recordsByExercise[ex.id].heaviestReps
-                        } • Est. 1RM ${recordsByExercise[ex.id].bestEst1RmKg} kg`
-                      : `PR: ${recordsByExercise[ex.id].maxReps} reps`}
-                  </span>
-                </div>
-              )}
+              {(() => {
+                const record = recordsByExercise[ex.id]
+                if (!record) return null
+                return (
+                  <div className="exercise-pr-row" data-testid={`lib-pr-${ex.id}`}>
+                    <Award size={14} style={{ color: 'var(--amber)', flexShrink: 0 }} />
+                    <span>
+                      {record.heaviestWeightKg > 0
+                        ? `PR: ${record.heaviestWeightKg} kg × ${record.heaviestReps} • Est. 1RM ${record.bestEst1RmKg} kg`
+                        : `PR: ${record.maxReps} reps`}
+                    </span>
+                  </div>
+                )
+              })()}
 
               <div className="routine-card-actions">
                 <button

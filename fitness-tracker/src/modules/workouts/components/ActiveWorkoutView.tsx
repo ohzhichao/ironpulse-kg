@@ -2,7 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { Check, CheckCircle2, Clock, Flame, Plus, Trash2 } from 'lucide-react'
 import { formatDurationClock } from '../../../core/date'
 import { adjustDraftSetWeight, buildExerciseDraftSets } from '../draftActions'
-import { evaluateSessionPRs } from '../records'
+import {
+  evaluateSessionPRs,
+  evaluateSessionPRsAgainstBaseline,
+  type PRBaseline,
+} from '../records'
 import type {
   ActiveWorkoutDraft,
   Exercise,
@@ -14,6 +18,25 @@ import { ActiveExerciseCard } from './ActiveExerciseCard'
 import { AddExerciseModal } from './AddExerciseModal'
 import { FinishWorkoutModal } from './FinishWorkoutModal'
 
+function WorkoutElapsedClock({ startedAt }: { startedAt: number }) {
+  const [elapsedSec, setElapsedSec] = useState(() =>
+    Math.max(0, Math.floor((Date.now() - startedAt) / 1000)),
+  )
+
+  useEffect(() => {
+    const tick = () => setElapsedSec(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)))
+    tick()
+    const timer = window.setInterval(tick, 1000)
+    return () => window.clearInterval(timer)
+  }, [startedAt])
+
+  return (
+    <span className="stat-chip" data-testid="workout-duration">
+      <Clock size={14} /> {formatDurationClock(elapsedSec)}
+    </span>
+  )
+}
+
 interface ActiveWorkoutViewProps {
   draft: ActiveWorkoutDraft
   exercises: Exercise[]
@@ -21,6 +44,7 @@ interface ActiveWorkoutViewProps {
   suggestions: Record<string, ProgressionSuggestion>
   completedSessions: WorkoutSession[]
   setsBySessionId: Map<string, WorkoutSet[]>
+  prBaselines?: ReadonlyMap<string, PRBaseline>
   onUpdateDraft: (updated: ActiveWorkoutDraft) => Promise<void>
   onFinishWorkout: (notes?: string) => Promise<void>
   onDiscardWorkout: () => Promise<void>
@@ -41,6 +65,7 @@ export function ActiveWorkoutView({
   suggestions,
   completedSessions,
   setsBySessionId,
+  prBaselines,
   onUpdateDraft,
   onFinishWorkout,
   onDiscardWorkout,
@@ -49,9 +74,6 @@ export function ActiveWorkoutView({
   onNotifyPr,
   onStartRest,
 }: ActiveWorkoutViewProps) {
-  const [elapsedSec, setElapsedSec] = useState(() =>
-    Math.floor((Date.now() - draft.startedAt) / 1000),
-  )
   const [selectedSetIds, setSelectedSetIds] = useState<Record<string, string>>({})
   const [openHowItWorks, setOpenHowItWorks] = useState<Record<string, boolean>>({})
   const [showWeightedBw, setShowWeightedBw] = useState<Record<string, boolean>>({})
@@ -59,13 +81,7 @@ export function ActiveWorkoutView({
   const [confirmRemoveExId, setConfirmRemoveExId] = useState<string | null>(null)
   const [showAddExerciseModal, setShowAddExerciseModal] = useState(false)
   const [showFinishModal, setShowFinishModal] = useState(false)
-
-  useEffect(() => {
-    const tick = () => setElapsedSec(Math.floor((Date.now() - draft.startedAt) / 1000))
-    tick()
-    const timer = window.setInterval(tick, 1000)
-    return () => window.clearInterval(timer)
-  }, [draft.startedAt])
+  const [finishElapsedSec, setFinishElapsedSec] = useState(0)
 
   useEffect(() => {
     if (!confirmDiscard) return
@@ -101,6 +117,9 @@ export function ActiveWorkoutView({
 
   const livePrs = useMemo(() => {
     const allDraftSets = draft.exercises.flatMap((entry) => entry.sets)
+    if (prBaselines) {
+      return evaluateSessionPRsAgainstBaseline(allDraftSets, prBaselines, exerciseMap)
+    }
     return evaluateSessionPRs(
       draft.startedAt,
       allDraftSets,
@@ -108,7 +127,7 @@ export function ActiveWorkoutView({
       setsBySessionId,
       exerciseMap,
     )
-  }, [draft.startedAt, draft.exercises, completedSessions, setsBySessionId, exerciseMap])
+  }, [draft.startedAt, draft.exercises, completedSessions, setsBySessionId, exerciseMap, prBaselines])
 
   const lastRoutineVolumeDiff = useMemo(() => {
     const previousSameRoutine = completedSessions.find((s) =>
@@ -294,9 +313,7 @@ export function ActiveWorkoutView({
         <div className="workout-topbar-info">
           <h1 className="workout-title">{draft.routineName}</h1>
           <div className="workout-meta-pills">
-            <span className="stat-chip" data-testid="workout-duration">
-              <Clock size={14} /> {formatDurationClock(elapsedSec)}
-            </span>
+            <WorkoutElapsedClock startedAt={draft.startedAt} />
             <span className="stat-chip stat-chip--emerald" data-testid="workout-sets-progress">
               <CheckCircle2 size={14} /> {stats.completedSets} / {stats.totalSets} sets
             </span>
@@ -327,7 +344,10 @@ export function ActiveWorkoutView({
             type="button"
             id="btn-finish-workout"
             className="btn btn-primary btn-sm"
-            onClick={() => setShowFinishModal(true)}
+            onClick={() => {
+              setFinishElapsedSec(Math.max(0, Math.floor((Date.now() - draft.startedAt) / 1000)))
+              setShowFinishModal(true)
+            }}
           >
             <Check size={16} /> Finish
           </button>
@@ -357,7 +377,7 @@ export function ActiveWorkoutView({
               sets={entry.sets}
               activeSet={activeSet}
               suggestion={suggestion}
-              nextVariationName={nextVariationName}
+              {...(nextVariationName ? { nextVariationName } : {})}
               prBySetId={livePrs.prBySetId}
               isMediaOpen={Boolean(openHowItWorks[exercise.id])}
               isWeightedBwVisible={Boolean(showWeightedBw[exercise.id])}
@@ -409,7 +429,7 @@ export function ActiveWorkoutView({
       {showFinishModal && (
         <FinishWorkoutModal
           routineName={draft.routineName}
-          elapsedSec={elapsedSec}
+          elapsedSec={finishElapsedSec}
           completedSets={stats.completedSets}
           totalSets={stats.totalSets}
           volumeKg={stats.volumeKg}

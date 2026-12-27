@@ -20,11 +20,12 @@ function formatSetSummary(sets: WorkoutSet[]): string {
   if (sets.length === 0) return ''
   const ordered = [...sets].sort((a, b) => a.setNumber - b.setNumber)
   const weights = ordered.map((s) => clampKg(s.weightKg))
-  const allSameWeight = weights.every((w) => w === weights[0])
+  const firstWeight = weights[0] ?? 0
+  const allSameWeight = weights.every((w) => w === firstWeight)
 
   if (allSameWeight) {
     const repsStr = ordered.map((s) => s.reps).join(', ')
-    return weights[0] > 0 ? `${weights[0]} kg × ${repsStr}` : `BW × ${repsStr}`
+    return firstWeight > 0 ? `${firstWeight} kg × ${repsStr}` : `BW × ${repsStr}`
   }
 
   return ordered
@@ -43,17 +44,17 @@ export function calculateProgressionSuggestion(
   const rule = exercise.defaultProgression
   const targetSets = Math.max(1, rule.targetSets)
 
-  const workingSessions = historySessions
-    .map((session) => ({
-      ...session,
-      sets: session.sets
-        .filter((s) => s.completed && !s.isWarmup)
-        .sort((a, b) => a.setNumber - b.setNumber),
-    }))
-    .filter((session) => session.sets.length > 0)
-    .sort((a, b) => b.date.localeCompare(a.date))
+  const workingSessions: Array<{ date: string; sets: WorkoutSet[] }> = []
+  for (const session of historySessions) {
+    const working = session.sets.filter((s) => s.completed && !s.isWarmup)
+    if (working.length === 0) continue
+    working.sort((a, b) => a.setNumber - b.setNumber)
+    workingSessions.push({ date: session.date, sets: working })
+  }
+  workingSessions.sort((a, b) => b.date.localeCompare(a.date))
 
-  if (workingSessions.length === 0) {
+  const latest = workingSessions[0]
+  if (!latest) {
     const startKg = clampKg(rule.defaultStartKg)
     return {
       status: 'first_time',
@@ -68,7 +69,6 @@ export function calculateProgressionSuggestion(
     }
   }
 
-  const latest = workingSessions[0]
   const latestSets = latest.sets
   const lastWeightKg = clampKg(Math.max(...latestSets.map((s) => s.weightKg)))
   const lastSummary = formatSetSummary(latestSets)

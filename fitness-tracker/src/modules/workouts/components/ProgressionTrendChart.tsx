@@ -166,13 +166,15 @@ export function ProgressionTrendChart({
     .map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
     .join(' ')
 
+  const firstCoord = coords[0]
+  const lastCoord = coords[coords.length - 1]
   const areaPath =
-    coords.length > 0
-      ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(padT + innerH).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(padT + innerH).toFixed(1)} Z`
+    firstCoord && lastCoord
+      ? `${linePath} L ${lastCoord.x.toFixed(1)} ${(padT + innerH).toFixed(1)} L ${firstCoord.x.toFixed(1)} ${(padT + innerH).toFixed(1)} Z`
       : ''
 
-  const firstVal = values[0]
-  const lastVal = values[values.length - 1]
+  const firstVal = values[0] ?? 0
+  const lastVal = values[values.length - 1] ?? 0
   const netDelta = Math.round((lastVal - firstVal) * 10) / 10
   const deltaText =
     visiblePoints.length < 2

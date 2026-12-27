@@ -108,57 +108,28 @@ export function computeAllExerciseRecords(
   return records
 }
 
-export function evaluateSessionPRs(
-  targetStartedAt: number,
+export interface PRBaseline {
+  bestWeightKg: number
+  bestEst1RmKg: number
+  bestVolumeKg: number
+  bestReps: number
+}
+
+function foldSetIntoBaseline(base: PRBaseline, s: WorkoutSet): void {
+  const weightKg = clampKg(s.weightKg)
+  const est1Rm = estimateOneRepMaxKg(weightKg, s.reps)
+  const vol = Math.round(weightKg * s.reps * 10) / 10
+  if (weightKg > base.bestWeightKg) base.bestWeightKg = weightKg
+  if (est1Rm > base.bestEst1RmKg) base.bestEst1RmKg = est1Rm
+  if (vol > base.bestVolumeKg) base.bestVolumeKg = vol
+  if (s.reps > base.bestReps) base.bestReps = s.reps
+}
+
+export function evaluateSessionPRsAgainstBaseline(
   targetSets: WorkoutSet[],
-  completedSessions: WorkoutSession[],
-  setsBySessionId: Map<string, WorkoutSet[]>,
-  exerciseMap: Map<string, Exercise>,
-  excludeSessionId?: string,
+  baselines: ReadonlyMap<string, PRBaseline>,
+  exerciseMap: ReadonlyMap<string, Exercise>,
 ): SessionPRResult {
-  interface Baseline {
-    hasPrior: boolean
-    bestWeightKg: number
-    bestEst1RmKg: number
-    bestVolumeKg: number
-    bestReps: number
-  }
-
-  const baselineByEx = new Map<string, Baseline>()
-
-  for (const session of completedSessions) {
-    if (!session.completedAt) continue
-    if (session.id === excludeSessionId) continue
-    if (session.startedAt >= targetStartedAt) continue
-
-    for (const s of setsBySessionId.get(session.id) ?? []) {
-      if (!s.completed || s.isWarmup) continue
-      const weightKg = clampKg(s.weightKg)
-      const est1Rm = estimateOneRepMaxKg(weightKg, s.reps)
-      const vol = Math.round(weightKg * s.reps * 10) / 10
-
-      const cur = baselineByEx.get(s.exerciseId) ?? {
-        hasPrior: true,
-        bestWeightKg: 0,
-        bestEst1RmKg: 0,
-        bestVolumeKg: 0,
-        bestReps: 0,
-      }
-      cur.hasPrior = true
-      if (weightKg > cur.bestWeightKg) cur.bestWeightKg = weightKg
-      if (est1Rm > cur.bestEst1RmKg) cur.bestEst1RmKg = est1Rm
-      if (vol > cur.bestVolumeKg) cur.bestVolumeKg = vol
-      if (s.reps > cur.bestReps) cur.bestReps = s.reps
-      baselineByEx.set(s.exerciseId, cur)
-    }
-  }
-
-  const prBySetId: Record<string, SetPRBadge> = {}
-  const bestSetPerExercise = new Map<
-    string,
-    { kinds: Set<PRKind>; bestSet: WorkoutSet; badgeLabel: string }
-  >()
-
   const workingTargetSets = targetSets
     .filter((s) => s.completed && !s.isWarmup)
     .sort((a, b) => {
@@ -166,9 +137,25 @@ export function evaluateSessionPRs(
       return a.setNumber - b.setNumber
     })
 
+  if (workingTargetSets.length === 0) {
+    return { prBySetId: {}, highlights: [] }
+  }
+
+  const workingBases = new Map<string, PRBaseline>()
+  const prBySetId: Record<string, SetPRBadge> = {}
+  const bestSetPerExercise = new Map<
+    string,
+    { kinds: Set<PRKind>; bestSet: WorkoutSet; badgeLabel: string }
+  >()
+
   for (const s of workingTargetSets) {
-    const base = baselineByEx.get(s.exerciseId)
-    if (!base || !base.hasPrior) continue
+    let base = workingBases.get(s.exerciseId)
+    if (!base) {
+      const prior = baselines.get(s.exerciseId)
+      if (!prior) continue
+      base = { ...prior }
+      workingBases.set(s.exerciseId, base)
+    }
 
     const weightKg = clampKg(s.weightKg)
     const kinds: PRKind[] = []
@@ -248,4 +235,89 @@ export function evaluateSessionPRs(
   }
 
   return { prBySetId, highlights }
+}
+
+/**
+ * Single-pass O(|sets| + |S| log |S|) chronological PR evaluator.
+ * Sessions sharing the exact same `startedAt` timestamp are evaluated against
+ * strictly earlier (`< startedAt`) baselines before folding the batch in.
+ */
+export function evaluateAllSessionPRs(
+  sessions: WorkoutSession[],
+  setsBySessionId: ReadonlyMap<string, WorkoutSet[]>,
+  exerciseMap: ReadonlyMap<string, Exercise>,
+): { prBySessionId: Record<string, SessionPRResult>; baselinesByExercise: Map<string, PRBaseline> } {
+  const completed = sessions
+    .filter((s) => Boolean(s.completedAt))
+    .sort((a, b) => a.startedAt - b.startedAt)
+
+  const baselinesByExercise = new Map<string, PRBaseline>()
+  const prBySessionId: Record<string, SessionPRResult> = {}
+
+  let idx = 0
+  while (idx < completed.length) {
+    const first = completed[idx]
+    if (!first) break
+    const batchTs = first.startedAt
+    const start = idx
+    while (idx < completed.length && completed[idx]?.startedAt === batchTs) {
+      idx += 1
+    }
+
+    for (let j = start; j < idx; j += 1) {
+      const session = completed[j]
+      if (!session) continue
+      const sessSets = setsBySessionId.get(session.id) ?? []
+      prBySessionId[session.id] = evaluateSessionPRsAgainstBaseline(
+        sessSets,
+        baselinesByExercise,
+        exerciseMap,
+      )
+    }
+
+    for (let j = start; j < idx; j += 1) {
+      const session = completed[j]
+      if (!session) continue
+      for (const s of setsBySessionId.get(session.id) ?? []) {
+        if (!s.completed || s.isWarmup) continue
+        let base = baselinesByExercise.get(s.exerciseId)
+        if (!base) {
+          base = { bestWeightKg: 0, bestEst1RmKg: 0, bestVolumeKg: 0, bestReps: 0 }
+          baselinesByExercise.set(s.exerciseId, base)
+        }
+        foldSetIntoBaseline(base, s)
+      }
+    }
+  }
+
+  return { prBySessionId, baselinesByExercise }
+}
+
+export function evaluateSessionPRs(
+  targetStartedAt: number,
+  targetSets: WorkoutSet[],
+  completedSessions: WorkoutSession[],
+  setsBySessionId: ReadonlyMap<string, WorkoutSet[]>,
+  exerciseMap: ReadonlyMap<string, Exercise>,
+  excludeSessionId?: string,
+): SessionPRResult {
+  const baselineByEx = new Map<string, PRBaseline>()
+
+  for (const session of completedSessions) {
+    if (!session.completedAt) continue
+    if (session.id === excludeSessionId) continue
+    if (session.startedAt >= targetStartedAt) continue
+
+    for (const s of setsBySessionId.get(session.id) ?? []) {
+      if (!s.completed || s.isWarmup) continue
+      let cur = baselineByEx.get(s.exerciseId)
+      if (!cur) {
+        cur = { bestWeightKg: 0, bestEst1RmKg: 0, bestVolumeKg: 0, bestReps: 0 }
+        baselineByEx.set(s.exerciseId, cur)
+      }
+      foldSetIntoBaseline(cur, s)
+    }
+  }
+
+  return evaluateSessionPRsAgainstBaseline(targetSets, baselineByEx, exerciseMap)
 }

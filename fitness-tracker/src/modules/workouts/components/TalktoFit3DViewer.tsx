@@ -13,6 +13,7 @@ const SPEED_OPTIONS = [0.5, 1, 1.5] as const
 export function TalktoFit3DViewer({ talktofit, exerciseName }: TalktoFit3DViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const playerRef = useRef<ExercisePlayer | null>(null)
+  const speedRef = useRef<number>(1)
 
   const [sex, setSex] = useState<Sex>('male')
   const [speed, setSpeed] = useState<number>(1)
@@ -77,7 +78,7 @@ export function TalktoFit3DViewer({ talktofit, exerciseName }: TalktoFit3DViewer
       .load(talktofit.id, sex, shares)
       .then(() => {
         if (cancelled) return
-        player.speed = speed
+        player.speed = speedRef.current
         setIsPlaying(true)
         setLoading(false)
       })
@@ -90,11 +91,10 @@ export function TalktoFit3DViewer({ talktofit, exerciseName }: TalktoFit3DViewer
     return () => {
       cancelled = true
     }
-    // speed is synced in a separate effect to avoid reloading the 3D clip on speed change
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [talktofit.id, sex, talktofit.muscles])
 
   useEffect(() => {
+    speedRef.current = speed
     if (playerRef.current) {
       playerRef.current.speed = speed
     }

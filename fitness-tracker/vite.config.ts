@@ -2,7 +2,7 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
-const base = process.env.VITE_BASE_PATH || '/'
+const base = process.env['VITE_BASE_PATH'] || '/'
 
 export default defineConfig({
   base,
@@ -10,7 +10,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg'],
+      includeAssets: ['icon.svg', 'talktofit-data/catalog.json'],
       manifest: {
         name: 'IronPulse kg — Workout Tracker',
         short_name: 'IronPulse kg',
@@ -31,7 +31,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,jpg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,jpg,gif,png,woff2}'],
         globIgnores: ['talktofit-data/**'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         runtimeCaching: [
@@ -51,17 +51,19 @@ export default defineConfig({
     }),
   ],
   build: {
-    chunkSizeWarningLimit: 1600,
+    chunkSizeWarningLimit: 650,
     rollupOptions: {
       output: {
         manualChunks(id) {
           if (id.includes('node_modules/three')) return 'three'
+          return undefined
         },
       },
     },
   },
   test: {
     environment: 'node',
+    isolate: false,
     include: ['src/**/*.test.ts'],
   },
 })

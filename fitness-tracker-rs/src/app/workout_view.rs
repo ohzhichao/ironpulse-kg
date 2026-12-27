@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use chrono::Utc;
 use eframe::egui::{self, Color32, CornerRadius, Stroke};
@@ -7,7 +7,7 @@ use crate::media::render_exercise_media_drawer;
 use crate::models::{Exercise, ExerciseCategory, EquipmentType, MuscleGroup, WorkoutSet};
 use crate::nutrition::{fmt_thousands, format_duration_clock};
 use crate::progression::{fmt_kg, format_plate_summary, ProgressionStatus};
-use crate::records::{evaluate_session_prs, SessionPRResult};
+use crate::records::SessionPRResult;
 use crate::seed::cached_full_catalog;
 use crate::theme::{
     self, AMBER, AMBER_SOFT, BG_ELEVATED, BG_INSET, BORDER_SUBTLE, EMERALD, EMERALD_SOFT, INFO,
@@ -41,56 +41,40 @@ enum ExAction {
 
 impl IronPulseApp {
     pub(super) fn render_active_workout(&mut self, ui: &mut egui::Ui) {
-        let Some(draft_snapshot) = self.state.active_draft.clone() else {
-            self.show_active_workout = false;
-            return;
-        };
-
-        let elapsed_sec = ((Utc::now().timestamp_millis() - draft_snapshot.started_at) / 1000).max(0);
-        let mut completed_sets = 0_usize;
-        let mut total_sets = 0_usize;
-        let mut volume_kg = 0.0_f64;
-        let mut draft_all_sets = Vec::new();
-
-        for entry in &draft_snapshot.exercises {
-            for s in &entry.sets {
-                total_sets += 1;
-                if s.completed {
-                    completed_sets += 1;
-                    volume_kg += crate::progression::clamp_kg(s.weight_kg) * s.reps as f64;
-                    draft_all_sets.push(s.clone());
+        let (elapsed_sec, completed_sets, total_sets, volume_kg, draft_routine_name, draft_is_empty) = {
+            let Some(draft) = self.state.active_draft.as_ref() else {
+                self.show_active_workout = false;
+                return;
+            };
+            let elapsed_sec = ((Utc::now().timestamp_millis() - draft.started_at) / 1000).max(0);
+            let mut completed_sets = 0_usize;
+            let mut total_sets = 0_usize;
+            let mut volume_kg = 0.0_f64;
+            for entry in &draft.exercises {
+                for s in &entry.sets {
+                    total_sets += 1;
+                    if s.completed {
+                        completed_sets += 1;
+                        volume_kg += crate::progression::clamp_kg(s.weight_kg) * s.reps as f64;
+                    }
                 }
             }
-        }
-
-        let suggestions_snapshot = self.derived.suggestions.clone();
-        let ex_map_owned: HashMap<String, Exercise> = self
-            .state
-            .exercises
-            .iter()
-            .map(|e| (e.id.clone(), e.clone()))
-            .collect();
-        let ex_refs: HashMap<&str, &Exercise> = self
-            .state
-            .exercises
-            .iter()
-            .map(|e| (e.id.as_str(), e))
-            .collect();
-        let live_prs: SessionPRResult = evaluate_session_prs(
-            draft_snapshot.started_at,
-            &draft_all_sets,
-            &self.state.sessions,
-            &self.state.sets,
-            &ex_refs,
-            None,
-        );
+            (
+                elapsed_sec,
+                completed_sets,
+                total_sets,
+                volume_kg,
+                draft.routine_name.clone(),
+                draft.exercises.is_empty(),
+            )
+        };
 
         let mut discard_clicked = false;
         theme::card_frame().show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.vertical(|ui| {
                     ui.label(
-                        egui::RichText::new(&draft_snapshot.routine_name)
+                        egui::RichText::new(&draft_routine_name)
                             .size(20.0)
                             .strong()
                             .color(TEXT_PRIMARY),
@@ -149,7 +133,7 @@ impl IronPulseApp {
 
         ui.add_space(10.0);
 
-        if draft_snapshot.exercises.is_empty() {
+        if draft_is_empty {
             theme::card_frame().show(ui, |ui| {
                 ui.label(
                     egui::RichText::new("Empty workout started — add your first exercise below.")
@@ -160,12 +144,18 @@ impl IronPulseApp {
         }
 
         let mut action: Option<ExAction> = None;
+        let Some(draft_ref) = self.state.active_draft.as_ref() else {
+            return;
+        };
+        let draft_ex_count = draft_ref.exercises.len();
+        let live_prs = &self.derived.live_draft_prs;
 
-        for entry in &draft_snapshot.exercises {
-            let Some(exercise) = ex_map_owned.get(&entry.exercise_id) else {
+        for entry in &draft_ref.exercises {
+            let Some(&ex_idx) = self.derived.exercise_index.get(&entry.exercise_id) else {
                 continue;
             };
-            let suggestion = suggestions_snapshot.get(&exercise.id);
+            let exercise = &self.state.exercises[ex_idx];
+            let suggestion = self.derived.suggestions.get(&exercise.id);
             let all_done = !entry.sets.is_empty() && entry.sets.iter().all(|s| s.completed);
 
             let preferred_id = self.workout_ui.selected_set_ids.get(&exercise.id);
@@ -204,7 +194,7 @@ impl IronPulseApp {
                     });
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if draft_snapshot.exercises.len() > 1 {
+                        if draft_ex_count > 1 {
                             let confirming = self.workout_ui.confirm_remove_active_ex_id.as_deref()
                                 == Some(exercise.id.as_str());
                             let rbtn = if confirming {
@@ -301,8 +291,11 @@ impl IronPulseApp {
                             }
                         } else if sug.status == ProgressionStatus::UpgradeVariation {
                             if let Some(next_id) = &sug.next_exercise_id {
-                                let next_name = ex_map_owned
+                                let next_name = self
+                                    .derived
+                                    .exercise_index
                                     .get(next_id)
+                                    .and_then(|&idx| self.state.exercises.get(idx))
                                     .map(|e| e.name.as_str())
                                     .unwrap_or(next_id);
                                 ui.add_space(4.0);
@@ -714,15 +707,20 @@ impl IronPulseApp {
             self.workout_ui.show_add_exercise_modal = true;
         }
 
+        let draft_routine_id = self
+            .state
+            .active_draft
+            .as_ref()
+            .and_then(|d| d.routine_id.clone());
         let last_routine_volume_diff = self
             .state
             .sessions
             .iter()
             .filter(|s| {
                 s.completed_at.is_some()
-                    && match &draft_snapshot.routine_id {
+                    && match &draft_routine_id {
                         Some(rid) => s.routine_id.as_deref() == Some(rid.as_str()),
-                        None => s.routine_name == draft_snapshot.routine_name,
+                        None => s.routine_name == draft_routine_name,
                     }
             })
             .max_by_key(|s| s.started_at)
@@ -741,26 +739,23 @@ impl IronPulseApp {
                 (volume_kg - prev_vol).round() as i64
             });
 
-        self.render_add_exercise_modal(ui, &draft_snapshot);
+        self.render_add_exercise_modal(ui);
+        let live_prs_snapshot = self.derived.live_draft_prs.clone();
         self.render_finish_workout_modal(
             ui,
             FinishModalSummary {
-                routine_name: &draft_snapshot.routine_name,
+                routine_name: &draft_routine_name,
                 completed_sets,
                 total_sets,
                 volume_kg,
                 elapsed_sec,
                 last_routine_volume_diff,
-                live_prs: &live_prs,
+                live_prs: &live_prs_snapshot,
             },
         );
     }
 
-    fn render_add_exercise_modal(
-        &mut self,
-        ui: &mut egui::Ui,
-        draft_snapshot: &crate::models::ActiveWorkoutDraft,
-    ) {
+    fn render_add_exercise_modal(&mut self, ui: &mut egui::Ui) {
         if !self.workout_ui.show_add_exercise_modal {
             return;
         }
@@ -840,11 +835,12 @@ impl IronPulseApp {
                 ui.add_space(6.0);
 
                 let q = self.workout_ui.picker_query.trim().to_ascii_lowercase();
-                let active_ids: HashSet<String> = draft_snapshot
-                    .exercises
-                    .iter()
-                    .map(|e| e.exercise_id.clone())
-                    .collect();
+                let active_ids: HashSet<String> = self
+                    .state
+                    .active_draft
+                    .as_ref()
+                    .map(|d| d.exercises.iter().map(|e| e.exercise_id.clone()).collect())
+                    .unwrap_or_default();
                 let owned_ids: HashSet<String> =
                     self.state.exercises.iter().map(|e| e.id.clone()).collect();
                 let source: &[Exercise] = if self.workout_ui.picker_browse_catalog {
@@ -970,7 +966,12 @@ impl IronPulseApp {
             } else {
                 false
             };
-            let sess_id = draft_snapshot.session_id.clone();
+            let sess_id = self
+                .state
+                .active_draft
+                .as_ref()
+                .map(|d| d.session_id.clone())
+                .unwrap_or_default();
             let new_entry = self.build_draft_exercise(
                 &ex,
                 ex.default_progression.target_sets,

@@ -1,10 +1,11 @@
 use std::collections::HashMap;
-use std::fs;
+use std::fs::{self, File};
+use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
 
-use crate::models::{AppStateData, BackupData, BackupPayload};
+use crate::models::{AppStateData, BackupData, BackupPayload, WeightUnit};
 use crate::seed::{
     backfill_talktofit_metadata, build_default_app_state, cached_full_catalog,
     starter_food_presets,
@@ -55,7 +56,7 @@ pub fn to_backup_payload(data: &AppStateData) -> BackupPayload {
     BackupPayload {
         version: 2,
         exported_at: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-        unit: "kg".to_string(),
+        unit: WeightUnit::Kg,
         data: BackupData {
             exercises: data.exercises.clone(),
             routines: data.routines.clone(),
@@ -69,6 +70,15 @@ pub fn to_backup_payload(data: &AppStateData) -> BackupPayload {
             active_draft,
         },
     }
+}
+
+pub fn write_backup_json_streaming<W: Write>(mut writer: W, data: &AppStateData) -> Result<(), String> {
+    let payload = to_backup_payload(data);
+    serde_json::to_writer_pretty(&mut writer, &payload)
+        .map_err(|e| format!("Failed to serialize backup: {e}"))?;
+    writer
+        .flush()
+        .map_err(|e| format!("Failed to flush backup output: {e}"))
 }
 
 pub fn export_backup_json(data: &AppStateData) -> Result<String, String> {
@@ -176,10 +186,11 @@ pub fn save_state_atomic(path: &Path, data: &AppStateData) -> Result<(), String>
                 .map_err(|e| format!("Could not create save directory: {e}"))?;
         }
     }
-    let json = export_backup_json(data)?;
     let tmp_path = path.with_extension("json.tmp");
-    fs::write(&tmp_path, json.as_bytes())
-        .map_err(|e| format!("Could not write temporary save file: {e}"))?;
+    let file = File::create(&tmp_path)
+        .map_err(|e| format!("Could not create temporary save file: {e}"))?;
+    let writer = BufWriter::new(file);
+    write_backup_json_streaming(writer, data)?;
     fs::rename(&tmp_path, path)
         .map_err(|e| format!("Could not commit save file {}: {e}", path.display()))?;
     Ok(())

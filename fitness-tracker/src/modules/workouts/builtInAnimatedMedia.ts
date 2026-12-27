@@ -1,7 +1,7 @@
-import barbellRowGif from '../../assets/exercises/barbell-row.gif?inline'
-import barbellSquatGif from '../../assets/exercises/barbell-squat.gif?inline'
-import benchPressGif from '../../assets/exercises/bench-press.gif?inline'
-import pushUpGif from '../../assets/exercises/push-up.gif?inline'
+import barbellRowGif from '../../assets/exercises/barbell-row.gif'
+import barbellSquatGif from '../../assets/exercises/barbell-squat.gif'
+import benchPressGif from '../../assets/exercises/bench-press.gif'
+import pushUpGif from '../../assets/exercises/push-up.gif'
 
 const ANIMATED_BY_EXERCISE_ID: Record<string, string> = {
   'bb-bench-press': benchPressGif,

@@ -95,7 +95,7 @@ export function readClip(bytes: ArrayBuffer): Asset<ClipHeader> {
 }
 
 async function get(url: string, signal?: AbortSignal) {
-  const response = await fetch(url, { signal })
+  const response = await fetch(url, signal ? { signal } : undefined)
   if (!response.ok) throw new Error(`${response.status} for ${url}`)
   return response
 }

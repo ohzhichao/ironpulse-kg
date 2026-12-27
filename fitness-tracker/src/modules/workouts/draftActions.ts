@@ -95,6 +95,7 @@ export function adjustDraftSetWeight(
   if (targetIndex === -1) return sets
 
   const target = sets[targetIndex]
+  if (!target) return sets
   const oldWeight = target.weightKg
   const nextWeight = clampKg(oldWeight + deltaKg)
 

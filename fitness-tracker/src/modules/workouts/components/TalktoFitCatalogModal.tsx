@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Check, Plus, Search, X } from 'lucide-react'
 import { MUSCLE_FILTERS } from '../constants'
-import { ALL_CATALOG_EXERCISES } from '../talktofitCatalog'
+import { useTalktoFitCatalog } from '../talktofitCatalog'
 import type { Exercise, MuscleGroup } from '../types'
 
 interface TalktoFitCatalogModalProps {
@@ -15,18 +15,19 @@ export function TalktoFitCatalogModal({
   onAddExercise,
   onClose,
 }: TalktoFitCatalogModalProps) {
+  const { catalog, loading, error } = useTalktoFitCatalog(true)
   const [query, setQuery] = useState('')
   const [muscle, setMuscle] = useState<'all' | MuscleGroup>('all')
   const [visibleCount, setVisibleCount] = useState(40)
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return ALL_CATALOG_EXERCISES.filter((ex) => {
+    return catalog.filter((ex) => {
       if (muscle !== 'all' && ex.primaryMuscle !== muscle) return false
       if (q && !ex.name.toLowerCase().includes(q)) return false
       return true
     })
-  }, [query, muscle])
+  }, [catalog, query, muscle])
 
   const visible = filtered.slice(0, visibleCount)
 
@@ -97,8 +98,11 @@ export function TalktoFitCatalogModal({
         </div>
 
         <div className="exercise-card-meta">
-          Showing {visible.length} of {filtered.length} ({ALL_CATALOG_EXERCISES.length} total in 3D
-          catalog)
+          {loading
+            ? 'Loading 680 3D catalog…'
+            : error
+              ? `Could not load full catalog: ${error}`
+              : `Showing ${visible.length} of ${filtered.length} (${catalog.length} total in 3D catalog)`}
         </div>
 
         <div className="picker-list">

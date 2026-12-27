@@ -21,7 +21,7 @@ export function formatRelativeDate(dateStr: ISODateString): string {
   if (dateStr === today) return 'Today'
   if (dateStr === yesterday) return 'Yesterday'
 
-  const [y, m, d] = dateStr.split('-').map(Number)
+  const [y = 1970, m = 1, d = 1] = dateStr.split('-').map(Number)
   const dateObj = new Date(y, m - 1, d)
   const todayObj = new Date()
   todayObj.setHours(0, 0, 0, 0)

@@ -6,7 +6,8 @@ mod state;
 mod train_view;
 mod workout_view;
 
-use std::collections::HashMap;
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -18,11 +19,18 @@ use crate::models::{
     ActiveDraftExercise, ActiveWorkoutDraft, AppStateData, Exercise, RoutineTemplate,
     WorkoutSession, WorkoutSet,
 };
-use crate::progression::{calculate_progression_suggestion, clamp_kg, fmt_kg, ProgressionSuggestion};
-use crate::records::{compute_all_exercise_records, evaluate_session_prs, ExerciseRecordSummary};
+use crate::progression::{
+    calculate_all_progression_suggestions, calculate_progression_suggestion, clamp_kg, fmt_kg,
+    ProgressionSuggestion,
+};
+use crate::records::{
+    compute_all_exercise_records, evaluate_all_session_prs, evaluate_sets_against_baselines,
+    ExerciseRecordSummary, PRBaseline, SessionPRResult,
+};
 use crate::storage::{load_or_init_save, save_state_atomic};
 use crate::theme::BG_APP;
 
+pub use state::NUTRITION_GOAL_PRESETS;
 use state::{
     ActiveWorkoutUiState, HistoryUiState, LibraryUiState, MainTab, NutritionUiState,
     RestTimerState, ToastState, TrainUiState,
@@ -31,9 +39,16 @@ use state::{
 #[derive(Default)]
 pub struct DerivedWorkoutCache {
     pub dirty: bool,
+    pub exercise_index: HashMap<String, usize>,
     pub suggestions: HashMap<String, ProgressionSuggestion>,
     pub records: HashMap<String, ExerciseRecordSummary>,
     pub sets_by_session: HashMap<String, Vec<WorkoutSet>>,
+    pub completed_sessions_desc: Vec<WorkoutSession>,
+    pub pr_by_session: HashMap<String, SessionPRResult>,
+    pub pr_baselines: HashMap<String, PRBaseline>,
+    pub live_draft_prs: SessionPRResult,
+    pub total_volume_kg: f64,
+    pub active_days_count: usize,
 }
 
 pub struct IronPulseApp {
@@ -103,10 +118,38 @@ impl IronPulseApp {
         });
     }
 
+    pub(super) fn refresh_live_draft_prs(&mut self) {
+        let Some(draft) = &self.state.active_draft else {
+            self.derived.live_draft_prs = SessionPRResult::default();
+            return;
+        };
+        let completed_draft_sets: Vec<WorkoutSet> = draft
+            .exercises
+            .iter()
+            .flat_map(|e| e.sets.iter().filter(|s| s.completed).cloned())
+            .collect();
+        let ex_refs: HashMap<&str, &Exercise> = self
+            .state
+            .exercises
+            .iter()
+            .map(|e| (e.id.as_str(), e))
+            .collect();
+        self.derived.live_draft_prs = evaluate_sets_against_baselines(
+            &completed_draft_sets,
+            &self.derived.pr_baselines,
+            &ex_refs,
+        );
+    }
+
     pub(super) fn ensure_derived_cache(&mut self) {
         if !self.derived.dirty {
             return;
         }
+        let mut exercise_index = HashMap::with_capacity(self.state.exercises.len());
+        for (idx, ex) in self.state.exercises.iter().enumerate() {
+            exercise_index.insert(ex.id.clone(), idx);
+        }
+
         let mut sets_by_session: HashMap<String, Vec<WorkoutSet>> = HashMap::new();
         for s in &self.state.sets {
             sets_by_session
@@ -115,20 +158,57 @@ impl IronPulseApp {
                 .push(s.clone());
         }
 
-        let mut suggestions = HashMap::with_capacity(self.state.exercises.len());
-        for ex in &self.state.exercises {
-            suggestions.insert(
-                ex.id.clone(),
-                calculate_progression_suggestion(ex, &self.state.sessions, &self.state.sets),
-            );
-        }
-
+        let suggestions = calculate_all_progression_suggestions(
+            &self.state.exercises,
+            &self.state.sessions,
+            &self.state.sets,
+        );
         let records = compute_all_exercise_records(&self.state.sessions, &self.state.sets);
 
+        let mut completed_sessions_desc: Vec<WorkoutSession> = self
+            .state
+            .sessions
+            .iter()
+            .filter(|s| s.completed_at.is_some())
+            .cloned()
+            .collect();
+        completed_sessions_desc.sort_by_key(|s| Reverse(s.started_at));
+
+        let mut total_volume_kg = 0.0_f64;
+        let mut active_days = HashSet::new();
+        for sess in &completed_sessions_desc {
+            active_days.insert(sess.date.as_str());
+            if let Some(list) = sets_by_session.get(&sess.id) {
+                for st in list {
+                    if st.completed {
+                        total_volume_kg += clamp_kg(st.weight_kg) * st.reps as f64;
+                    }
+                }
+            }
+        }
+        let active_days_count = active_days.len();
+
+        let ex_refs: HashMap<&str, &Exercise> = self
+            .state
+            .exercises
+            .iter()
+            .map(|e| (e.id.as_str(), e))
+            .collect();
+        let (pr_by_session, pr_baselines) =
+            evaluate_all_session_prs(&self.state.sessions, &sets_by_session, &ex_refs);
+
+        self.derived.exercise_index = exercise_index;
         self.derived.sets_by_session = sets_by_session;
         self.derived.suggestions = suggestions;
         self.derived.records = records;
+        self.derived.completed_sessions_desc = completed_sessions_desc;
+        self.derived.pr_by_session = pr_by_session;
+        self.derived.pr_baselines = pr_baselines;
+        self.derived.total_volume_kg = total_volume_kg;
+        self.derived.active_days_count = active_days_count;
         self.derived.dirty = false;
+
+        self.refresh_live_draft_prs();
     }
 
     pub(super) fn save_now(&mut self) {
@@ -146,6 +226,12 @@ impl IronPulseApp {
     }
 
     pub(super) fn find_exercise(&self, id: &str) -> Option<&Exercise> {
+        if !self.derived.dirty {
+            if let Some(&idx) = self.derived.exercise_index.get(id) {
+                return self.state.exercises.get(idx);
+            }
+            return None;
+        }
         self.state.exercises.iter().find(|e| e.id == id)
     }
 
@@ -323,13 +409,10 @@ impl IronPulseApp {
                     .iter()
                     .map(|e| (e.id.as_str(), e))
                     .collect();
-                let prs = evaluate_session_prs(
-                    draft.started_at,
+                let prs = evaluate_sets_against_baselines(
                     &completed_draft_sets,
-                    &self.state.sessions,
-                    &self.state.sets,
+                    &self.derived.pr_baselines,
                     &ex_refs,
-                    None,
                 );
                 if let Some(badge) = prs.pr_by_set_id.get(set_id) {
                     let set_str = if toggled_weight > 0.0 {
@@ -377,13 +460,10 @@ impl IronPulseApp {
             .iter()
             .map(|e| (e.id.as_str(), e))
             .collect();
-        let prs = evaluate_session_prs(
-            draft.started_at,
+        let prs = evaluate_sets_against_baselines(
             &new_sets,
-            &self.state.sessions,
-            &self.state.sets,
+            &self.derived.pr_baselines,
             &ex_refs,
-            None,
         );
 
         let date = Local::now().date_naive().format("%Y-%m-%d").to_string();

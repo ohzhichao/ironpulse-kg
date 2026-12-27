@@ -112,82 +112,68 @@ pub fn compute_all_exercise_records(
     records
 }
 
-pub fn evaluate_session_prs(
-    target_started_at: i64,
-    target_sets: &[WorkoutSet],
-    completed_sessions: &[WorkoutSession],
-    all_sets: &[WorkoutSet],
-    exercise_map: &HashMap<&str, &Exercise>,
-    exclude_session_id: Option<&str>,
-) -> SessionPRResult {
-    struct Baseline {
-        best_weight_kg: f64,
-        best_est_1rm_kg: f64,
-        best_volume_kg: f64,
-        best_reps: u32,
-    }
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PRBaseline {
+    pub best_weight_kg: f64,
+    pub best_est_1rm_kg: f64,
+    pub best_volume_kg: f64,
+    pub best_reps: u32,
+}
 
-    let prior_ids: HashSet<&str> = completed_sessions
-        .iter()
-        .filter(|s| {
-            s.completed_at.is_some()
-                && Some(s.id.as_str()) != exclude_session_id
-                && s.started_at < target_started_at
-        })
-        .map(|s| s.id.as_str())
-        .collect();
-
-    let mut baseline_by_ex: HashMap<String, Baseline> = HashMap::new();
-    for s in all_sets {
-        if !prior_ids.contains(s.session_id.as_str()) || !s.completed || s.is_warmup.unwrap_or(false) {
-            continue;
-        }
+impl PRBaseline {
+    fn fold_set(&mut self, s: &WorkoutSet) {
         let w = clamp_kg(s.weight_kg);
         let est_1rm = estimate_one_rep_max_kg(w, s.reps);
         let vol = ((w * s.reps as f64) * 10.0).round() / 10.0;
-
-        let b = baseline_by_ex
-            .entry(s.exercise_id.clone())
-            .or_insert(Baseline {
-                best_weight_kg: 0.0,
-                best_est_1rm_kg: 0.0,
-                best_volume_kg: 0.0,
-                best_reps: 0,
-            });
-        if w > b.best_weight_kg {
-            b.best_weight_kg = w;
+        if w > self.best_weight_kg {
+            self.best_weight_kg = w;
         }
-        if est_1rm > b.best_est_1rm_kg {
-            b.best_est_1rm_kg = est_1rm;
+        if est_1rm > self.best_est_1rm_kg {
+            self.best_est_1rm_kg = est_1rm;
         }
-        if vol > b.best_volume_kg {
-            b.best_volume_kg = vol;
+        if vol > self.best_volume_kg {
+            self.best_volume_kg = vol;
         }
-        if s.reps > b.best_reps {
-            b.best_reps = s.reps;
+        if s.reps > self.best_reps {
+            self.best_reps = s.reps;
         }
     }
+}
 
+pub fn evaluate_sets_against_baselines(
+    target_sets: &[WorkoutSet],
+    baselines: &HashMap<String, PRBaseline>,
+    exercise_map: &HashMap<&str, &Exercise>,
+) -> SessionPRResult {
     let mut working_target: Vec<&WorkoutSet> = target_sets
         .iter()
         .filter(|s| s.completed && !s.is_warmup.unwrap_or(false))
         .collect();
+    if working_target.is_empty() {
+        return SessionPRResult::default();
+    }
     working_target.sort_by(|a, b| {
         a.exercise_id
             .cmp(&b.exercise_id)
             .then_with(|| a.set_number.cmp(&b.set_number))
     });
 
+    let mut working_bases: HashMap<&str, PRBaseline> = HashMap::new();
     let mut pr_by_set_id: HashMap<String, SetPRBadge> = HashMap::new();
     struct BestHighlight<'a> {
         kinds: Vec<PRKind>,
         best_set: &'a WorkoutSet,
         badge_label: &'static str,
     }
-    let mut best_per_ex: HashMap<String, BestHighlight<'_>> = HashMap::new();
+    let mut best_per_ex: HashMap<&str, BestHighlight<'_>> = HashMap::new();
 
     for s in working_target {
-        let Some(base) = baseline_by_ex.get_mut(&s.exercise_id) else {
+        let ex_key = s.exercise_id.as_str();
+        let base = if let Some(b) = working_bases.get_mut(ex_key) {
+            b
+        } else if let Some(&prior) = baselines.get(ex_key) {
+            working_bases.entry(ex_key).or_insert(prior)
+        } else {
             continue;
         };
 
@@ -241,13 +227,11 @@ pub fn evaluate_session_prs(
             },
         );
 
-        let entry = best_per_ex
-            .entry(s.exercise_id.clone())
-            .or_insert_with(|| BestHighlight {
-                kinds: Vec::new(),
-                best_set: s,
-                badge_label: label,
-            });
+        let entry = best_per_ex.entry(ex_key).or_insert_with(|| BestHighlight {
+            kinds: Vec::new(),
+            best_set: s,
+            badge_label: label,
+        });
         for k in &kinds {
             if !entry.kinds.contains(k) {
                 entry.kinds.push(*k);
@@ -259,12 +243,9 @@ pub fn evaluate_session_prs(
         }
     }
 
-    let mut highlights = Vec::new();
+    let mut highlights = Vec::with_capacity(best_per_ex.len());
     for (ex_id, info) in best_per_ex {
-        let ex_name = exercise_map
-            .get(ex_id.as_str())
-            .map(|e| e.name.as_str())
-            .unwrap_or(&ex_id);
+        let ex_name = exercise_map.get(ex_id).map(|e| e.name.as_str()).unwrap_or(ex_id);
         let w = clamp_kg(info.best_set.weight_kg);
         let detail = if w > 0.0 {
             format!(
@@ -278,7 +259,7 @@ pub fn evaluate_session_prs(
         };
         let headline = format!("{ex_name} — {}", info.badge_label);
         highlights.push(ExercisePRHighlight {
-            exercise_id: ex_id,
+            exercise_id: ex_id.to_string(),
             headline,
             detail,
             kinds: info.kinds,
@@ -290,6 +271,84 @@ pub fn evaluate_session_prs(
         pr_by_set_id,
         highlights,
     }
+}
+
+pub fn evaluate_all_session_prs(
+    sessions: &[WorkoutSession],
+    sets_by_session: &HashMap<String, Vec<WorkoutSet>>,
+    exercise_map: &HashMap<&str, &Exercise>,
+) -> (HashMap<String, SessionPRResult>, HashMap<String, PRBaseline>) {
+    let mut completed: Vec<&WorkoutSession> =
+        sessions.iter().filter(|s| s.completed_at.is_some()).collect();
+    completed.sort_by_key(|s| s.started_at);
+
+    let mut running_baselines: HashMap<String, PRBaseline> = HashMap::new();
+    let mut pr_by_session: HashMap<String, SessionPRResult> = HashMap::with_capacity(completed.len());
+
+    let mut idx = 0;
+    while idx < completed.len() {
+        let batch_ts = completed[idx].started_at;
+        let start = idx;
+        while idx < completed.len() && completed[idx].started_at == batch_ts {
+            idx += 1;
+        }
+        let batch = &completed[start..idx];
+        for sess in batch {
+            if let Some(sess_sets) = sets_by_session.get(&sess.id) {
+                let res = evaluate_sets_against_baselines(sess_sets, &running_baselines, exercise_map);
+                pr_by_session.insert(sess.id.clone(), res);
+            } else {
+                pr_by_session.insert(sess.id.clone(), SessionPRResult::default());
+            }
+        }
+        for sess in batch {
+            if let Some(sess_sets) = sets_by_session.get(&sess.id) {
+                for s in sess_sets {
+                    if s.completed && !s.is_warmup.unwrap_or(false) {
+                        running_baselines
+                            .entry(s.exercise_id.clone())
+                            .or_default()
+                            .fold_set(s);
+                    }
+                }
+            }
+        }
+    }
+
+    (pr_by_session, running_baselines)
+}
+
+#[cfg(test)]
+pub fn evaluate_session_prs(
+    target_started_at: i64,
+    target_sets: &[WorkoutSet],
+    completed_sessions: &[WorkoutSession],
+    all_sets: &[WorkoutSet],
+    exercise_map: &HashMap<&str, &Exercise>,
+    exclude_session_id: Option<&str>,
+) -> SessionPRResult {
+    let prior_ids: HashSet<&str> = completed_sessions
+        .iter()
+        .filter(|s| {
+            s.completed_at.is_some()
+                && Some(s.id.as_str()) != exclude_session_id
+                && s.started_at < target_started_at
+        })
+        .map(|s| s.id.as_str())
+        .collect();
+
+    let mut baseline_by_ex: HashMap<String, PRBaseline> = HashMap::new();
+    for s in all_sets {
+        if !prior_ids.contains(s.session_id.as_str()) || !s.completed || s.is_warmup.unwrap_or(false) {
+            continue;
+        }
+        baseline_by_ex
+            .entry(s.exercise_id.clone())
+            .or_default()
+            .fold_set(s);
+    }
+
+    evaluate_sets_against_baselines(target_sets, &baseline_by_ex, exercise_map)
 }
 
 #[cfg(test)]

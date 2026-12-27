@@ -1,7 +1,7 @@
-import barbellRowImg from '../../assets/exercises/barbell-row.jpg?inline'
-import barbellSquatImg from '../../assets/exercises/barbell-squat.jpg?inline'
-import benchPressImg from '../../assets/exercises/bench-press.jpg?inline'
-import pushUpImg from '../../assets/exercises/push-up.jpg?inline'
+import barbellRowImg from '../../assets/exercises/barbell-row.jpg'
+import barbellSquatImg from '../../assets/exercises/barbell-squat.jpg'
+import benchPressImg from '../../assets/exercises/bench-press.jpg'
+import pushUpImg from '../../assets/exercises/push-up.jpg'
 
 const BUILT_IN_MEDIA: Record<string, string> = {
   '/exercises/barbell-row.jpg': barbellRowImg,

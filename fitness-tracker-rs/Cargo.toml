@@ -23,3 +23,9 @@ rfd = "0.18.0"
 opt-level = "s"
 lto = true
 strip = true
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }

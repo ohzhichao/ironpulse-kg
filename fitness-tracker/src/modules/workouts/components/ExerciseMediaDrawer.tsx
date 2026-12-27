@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { Suspense, lazy, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Box,
@@ -14,7 +14,10 @@ import { resolveAnimatedDemoSrc } from '../builtInAnimatedMedia'
 import { resolveExerciseMediaSrc } from '../builtInMedia'
 import type { Exercise, ExerciseArchetype } from '../types'
 import { ExerciseDiagramSvg } from './ExerciseDiagramSvg'
-import { TalktoFit3DViewer } from './TalktoFit3DViewer'
+
+const LazyTalktoFit3DViewer = lazy(() =>
+  import('./TalktoFit3DViewer').then((m) => ({ default: m.TalktoFit3DViewer })),
+)
 
 interface ExerciseMediaDrawerProps {
   exercise: Exercise
@@ -201,7 +204,15 @@ export function ExerciseMediaDrawer({ exercise, onAttachMedia }: ExerciseMediaDr
       </div>
 
       {viewMode === '3d' && exercise.talktofit ? (
-        <TalktoFit3DViewer talktofit={exercise.talktofit} exerciseName={exercise.name} />
+        <Suspense
+          fallback={
+            <div className="ttf-3d-stage">
+              <div className="ttf-3d-overlay">Loading 3D engine…</div>
+            </div>
+          }
+        >
+          <LazyTalktoFit3DViewer talktofit={exercise.talktofit} exerciseName={exercise.name} />
+        </Suspense>
       ) : (
         <div className="media-visual-frame">
           {renderVisual()}
@@ -222,8 +233,8 @@ export function ExerciseMediaDrawer({ exercise, onAttachMedia }: ExerciseMediaDr
         </div>
 
         <ul className="cue-list">
-          {exercise.cues.map((cue, index) => (
-            <li key={index} className="cue-item">
+          {exercise.cues.map((cue) => (
+            <li key={cue} className="cue-item">
               <CheckCircle2 size={16} className="cue-icon-ok" />
               <span>{cue}</span>
             </li>

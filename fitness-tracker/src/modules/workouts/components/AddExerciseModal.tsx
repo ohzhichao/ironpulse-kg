@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import { MUSCLE_FILTERS } from '../constants'
-import { ALL_CATALOG_EXERCISES } from '../talktofitCatalog'
+import { useTalktoFitCatalog } from '../talktofitCatalog'
 import type { Exercise, MuscleGroup, ProgressionSuggestion } from '../types'
 
 interface AddExerciseModalProps {
@@ -21,9 +21,10 @@ export function AddExerciseModal({
   const [pickerMuscle, setPickerMuscle] = useState<'all' | MuscleGroup>('all')
   const [pickerQuery, setPickerQuery] = useState('')
   const [visibleCount, setVisibleCount] = useState(60)
+  const { catalog } = useTalktoFitCatalog(sourceMode === 'catalog')
 
   const existingIds = useMemo(() => new Set(exercises.map((e) => e.id)), [exercises])
-  const sourceList = sourceMode === 'library' ? exercises : ALL_CATALOG_EXERCISES
+  const sourceList = sourceMode === 'library' ? exercises : catalog
 
   const filteredPickerExercises = useMemo(() => {
     const query = pickerQuery.trim().toLowerCase()

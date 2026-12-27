@@ -82,6 +82,10 @@ export function parseBackupPayload(raw: string): BackupPayload {
     throw new Error('Backup file is missing required workout tables.')
   }
 
+  if (parsed.unit !== undefined && parsed.unit !== 'kg') {
+    throw new Error(`Unsupported unit "${String(parsed.unit)}". IronPulse kg strictly requires "kg".`)
+  }
+
   const version = typeof parsed.version === 'number' ? parsed.version : 1
   const foodPresets =
     Array.isArray(d.foodPresets) && (d.foodPresets.length > 0 || version >= 2)
@@ -106,7 +110,7 @@ export function parseBackupPayload(raw: string): BackupPayload {
           ? d.nutritionTargets
           : [STARTER_NUTRITION_TARGETS],
       hydration: Array.isArray(d.hydration) ? d.hydration : [],
-      activeDraft: Array.isArray(d.activeDraft) ? d.activeDraft : undefined,
+      ...(Array.isArray(d.activeDraft) ? { activeDraft: d.activeDraft } : {}),
     },
   }
 }

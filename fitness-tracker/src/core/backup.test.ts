@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseBackupPayload, serializeBackupPayload } from './backup'
+import { ensureFreshRustBinary } from './rustBridge'
 
 describe('Bidirectional Web <-> Windows Rust Save Transfer', () => {
   it('parses v1 workout-only JSON and hydrates default nutrition/preferences cleanly', () => {
@@ -62,15 +63,14 @@ describe('Bidirectional Web <-> Windows Rust Save Transfer', () => {
     expect(parsed.version).toBe(1)
     expect(parsed.unit).toBe('kg')
     expect(parsed.data.sessions).toHaveLength(1)
-    expect(parsed.data.sets[0].weightKg).toBe(62.5)
+    expect(parsed.data.sets[0]?.weightKg).toBe(62.5)
     expect(parsed.data.foodPresets?.length).toBeGreaterThanOrEqual(16)
-    expect(parsed.data.nutritionTargets?.[0].calories).toBe(2400)
-    expect(parsed.data.preferences[0].unit).toBe('kg')
+    expect(parsed.data.nutritionTargets?.[0]?.calories).toBe(2400)
+    expect(parsed.data.preferences[0]?.unit).toBe('kg')
   })
 
   it('round-trips JSON directly with the Rust desktop binary (CLI --export-default-save & --verify-import)', () => {
-    const rustBin = resolve(process.cwd(), '../fitness-tracker-rs/target/release/ironpulse-kg')
-    expect(existsSync(rustBin)).toBe(true)
+    const rustBin = ensureFreshRustBinary()
 
     const dir = mkdtempSync(join(tmpdir(), 'ironpulse-xfer-'))
     try {

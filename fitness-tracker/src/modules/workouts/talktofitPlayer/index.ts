@@ -230,7 +230,7 @@ export class ExercisePlayer {
   /** Move to a mistake and mark its place. `wrong` picks the mistake or the good form. */
   compare(mistake: Mistake | null, wrong = true) {
     if (!this.loaded) return
-    const place = mistake?.id !== this.mistake?.id
+    const shouldReframe = mistake?.id !== this.mistake?.id
     this.mistake = mistake
     this.wrong = Boolean(mistake) && wrong
     const to = this.wrong ? mistake!.id : 'good'
@@ -243,7 +243,7 @@ export class ExercisePlayer {
     } else {
       this.change = null
     }
-    if (place) {
+    if (shouldReframe) {
       const guide = mistake && this.loaded.skin.clip.header.guides?.[mistake.id]
       const view = guide ? this.view(guide) : this.home
       if (view) this.go(view)
@@ -405,7 +405,7 @@ export class ExercisePlayer {
       }
       if (this.running) {
         const before = this.frame
-        const rush = this.loaded.skin.rushes ? (this.weights.tempo ?? 0) : 0
+        const rush = this.loaded.skin.rushes ? (this.weights['tempo'] ?? 0) : 0
         this.clock = (this.clock + dt * this.fps * this.speed * (1 + rush)) % this.frames
         stale ||= before !== this.frame
       }

@@ -78,22 +78,21 @@ impl IronPulseApp {
         });
         ui.add_space(8.0);
 
-        let suggestions = self.derived.suggestions.clone();
-        let records = self.derived.records.clone();
         let q = self.library_ui.lib_query.trim().to_ascii_lowercase();
-        let filtered: Vec<Exercise> = self
+        let filtered_indices: Vec<usize> = self
             .state
             .exercises
             .iter()
-            .filter(|e| {
+            .enumerate()
+            .filter(|(_, e)| {
                 self.library_ui
                     .lib_muscle
                     .is_none_or(|m| e.primary_muscle == m)
                     && (q.is_empty() || e.name.to_ascii_lowercase().contains(&q))
             })
-            .cloned()
+            .map(|(idx, _)| idx)
             .collect();
-        let total_filtered = filtered.len();
+        let total_filtered = filtered_indices.len();
         let visible_limit = self.library_ui.lib_visible_limit.min(total_filtered);
 
         ui.label(
@@ -109,9 +108,10 @@ impl IronPulseApp {
         let mut updated_rule: Option<(String, ProgressionRule)> = None;
         let mut attach_media_for: Option<String> = None;
 
-        for ex in filtered.iter().take(visible_limit) {
-            let sug = suggestions.get(&ex.id);
-            let rec = records.get(&ex.id);
+        for ex_idx in filtered_indices.into_iter().take(visible_limit) {
+            let ex = &self.state.exercises[ex_idx];
+            let sug = self.derived.suggestions.get(&ex.id);
+            let rec = self.derived.records.get(&ex.id);
 
             theme::card_frame().show(ui, |ui| {
                 ui.horizontal(|ui| {

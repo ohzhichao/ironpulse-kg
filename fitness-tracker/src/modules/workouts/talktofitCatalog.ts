@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react'
 import { STARTER_EXERCISES } from './seedData'
-import rawCatalog from './talktofitCatalog.json'
+import { STARTER_TALKTOFIT_REFS } from './starterTalktofitRefs'
 import { readClip } from './talktofitPlayer/asset'
 import type {
   EquipmentType,
@@ -10,7 +11,7 @@ import type {
   TalktoFitMuscleShare,
 } from './types'
 
-interface RawTalktoFitEntry {
+export interface RawTalktoFitEntry {
   id: string
   name: string
   muscles: TalktoFitMuscleShare[]
@@ -20,11 +21,9 @@ interface RawTalktoFitEntry {
   set: string
 }
 
-const TALKTOFIT_ENTRIES = rawCatalog as RawTalktoFitEntry[]
-
 /**
  * Maps IronPulse starter exercise IDs to verified TalktoFit 3D clip IDs.
- * Every value must exist in `talktofitCatalog.json` and `public/talktofit-data/clips/`.
+ * Verified 1:1 against `public/talktofit-data/catalog.json` by `talktofitCatalog.test.ts`.
  */
 export const STARTER_TO_TALKTOFIT_ID: Record<string, string> = {
   'bb-bench-press': 'barbell-bench-press',
@@ -140,15 +139,24 @@ function inferEquipment(id: string, name: string): EquipmentType {
 function inferArchetype(id: string, name: string, primary: MuscleGroup): ExerciseArchetype {
   const hay = `${id} ${name}`.toLowerCase()
   if (hay.includes('squat')) return 'squat'
-  if (hay.includes('deadlift') || hay.includes('rdl') || hay.includes('hip-thrust') || hay.includes('good-morning')) {
+  if (
+    hay.includes('deadlift') ||
+    hay.includes('rdl') ||
+    hay.includes('hip-thrust') ||
+    hay.includes('good-morning')
+  ) {
     return 'hinge'
   }
   if (hay.includes('lunge') || hay.includes('split-squat') || hay.includes('step-up')) return 'lunge'
   if (hay.includes('incline') && hay.includes('press')) return 'incline_push'
-  if (hay.includes('pull-up') || hay.includes('pulldown') || hay.includes('chin-up')) return 'vertical_pull'
+  if (hay.includes('pull-up') || hay.includes('pulldown') || hay.includes('chin-up')) {
+    return 'vertical_pull'
+  }
   if (hay.includes('row')) return 'horizontal_pull'
   if (hay.includes('curl')) return 'arm_curl'
-  if (hay.includes('tricep') || hay.includes('pushdown') || hay.includes('extension')) return 'tricep_ext'
+  if (hay.includes('tricep') || hay.includes('pushdown') || hay.includes('extension')) {
+    return 'tricep_ext'
+  }
   if (hay.includes('leg-raise') || hay.includes('knee-raise')) return 'leg_raise'
   if (hay.includes('overhead') || hay.includes('shoulder-press')) return 'vertical_push'
   switch (primary) {
@@ -209,30 +217,20 @@ function defaultProgressionFor(equipment: EquipmentType) {
   }
 }
 
-export function buildCombinedCatalogExercises(starters: Exercise[]): Exercise[] {
-  const byTalktoFitId = new Map<string, RawTalktoFitEntry>()
-  for (const entry of TALKTOFIT_ENTRIES) {
-    byTalktoFitId.set(entry.id, entry)
+export const ENRICHED_STARTER_EXERCISES: Exercise[] = STARTER_EXERCISES.map((ex) => {
+  const mappedId = STARTER_TO_TALKTOFIT_ID[ex.id]
+  const ref = mappedId ? STARTER_TALKTOFIT_REFS[mappedId] : undefined
+  return ref ? { ...ex, talktofit: ref } : ex
+})
+
+export function buildCatalogExercisesFromRaw(entries: RawTalktoFitEntry[]): Exercise[] {
+  const usedTalktoFitIds = new Set<string>()
+  for (const starter of ENRICHED_STARTER_EXERCISES) {
+    if (starter.talktofit) usedTalktoFitIds.add(starter.talktofit.id)
   }
 
-  const usedTalktoFitIds = new Set<string>()
-  const enrichedStarters: Exercise[] = starters.map((ex) => {
-    const mappedId = STARTER_TO_TALKTOFIT_ID[ex.id]
-    const entry = mappedId ? byTalktoFitId.get(mappedId) : undefined
-    if (!entry) return ex
-    usedTalktoFitIds.add(entry.id)
-    return {
-      ...ex,
-      talktofit: {
-        id: entry.id,
-        muscles: entry.muscles,
-        mistakes: entry.mistakes,
-      },
-    }
-  })
-
   const extraExercises: Exercise[] = []
-  for (const entry of TALKTOFIT_ENTRIES) {
+  for (const entry of entries) {
     if (usedTalktoFitIds.has(entry.id)) continue
 
     const sortedMuscles = [...entry.muscles].sort((a, b) => b.share - a.share)
@@ -249,7 +247,9 @@ export function buildCombinedCatalogExercises(starters: Exercise[]): Exercise[] 
     const category = equipment === 'bodyweight' ? 'bodyweight' : 'weighted'
     const archetype = inferArchetype(entry.id, entry.name, primaryMuscle)
 
-    const targetList = sortedMuscles.map((m) => `${m.name} (${Math.round(m.share * 100)}%)`).join(', ')
+    const targetList = sortedMuscles
+      .map((m) => `${m.name} (${Math.round(m.share * 100)}%)`)
+      .join(', ')
     const commonMistake =
       entry.mistakes.length > 0
         ? entry.mistakes.map((m) => m.label).join(' • ')
@@ -279,19 +279,84 @@ export function buildCombinedCatalogExercises(starters: Exercise[]): Exercise[] 
     })
   }
 
-  return [...enrichedStarters, ...extraExercises]
+  return [...ENRICHED_STARTER_EXERCISES, ...extraExercises]
 }
 
-export const ALL_CATALOG_EXERCISES: Exercise[] = buildCombinedCatalogExercises(STARTER_EXERCISES)
+let cachedCatalog: Exercise[] | null = null
+let catalogPromise: Promise<Exercise[]> | null = null
 
-export const ENRICHED_STARTER_EXERCISES: Exercise[] = ALL_CATALOG_EXERCISES.slice(
-  0,
-  STARTER_EXERCISES.length,
-)
+export function getCachedTalktoFitCatalog(): Exercise[] | null {
+  return cachedCatalog
+}
 
-export const TALKTOFIT_CATALOG_BY_ID = new Map<string, Exercise>(
-  ALL_CATALOG_EXERCISES.map((ex) => [ex.id, ex]),
-)
+/**
+ * Lazily fetches `public/talktofit-data/catalog.json` once (instead of bundling 412 KB
+ * into the initial JS chunk) and memoizes the parsed 680-exercise catalog.
+ */
+export function loadFullTalktoFitCatalog(
+  baseUrl = import.meta.env.BASE_URL,
+): Promise<Exercise[]> {
+  if (cachedCatalog) return Promise.resolve(cachedCatalog)
+  if (catalogPromise) return catalogPromise
+
+  const root = `${baseUrl.replace(/\/$/, '')}/talktofit-data`
+  catalogPromise = fetch(`${root}/catalog.json`)
+    .then(async (resp) => {
+      if (!resp.ok) {
+        throw new Error(`Failed to fetch TalktoFit catalog (${resp.status})`)
+      }
+      const entries = (await resp.json()) as RawTalktoFitEntry[]
+      cachedCatalog = buildCatalogExercisesFromRaw(entries)
+      return cachedCatalog
+    })
+    .catch((err) => {
+      catalogPromise = null
+      throw err
+    })
+
+  return catalogPromise
+}
+
+export function useTalktoFitCatalog(enabled = true): {
+  catalog: Exercise[]
+  loading: boolean
+  error: string | null
+} {
+  const [catalog, setCatalog] = useState<Exercise[]>(() => cachedCatalog ?? ENRICHED_STARTER_EXERCISES)
+  const [loading, setLoading] = useState<boolean>(() => enabled && cachedCatalog === null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!enabled || cachedCatalog !== null) {
+      return
+    }
+    let cancelled = false
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setLoading(true)
+        setError(null)
+      }
+    })
+    void loadFullTalktoFitCatalog()
+      .then((list) => {
+        if (!cancelled) {
+          setCatalog(list)
+          setLoading(false)
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Could not load 680 catalog')
+          setLoading(false)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [enabled])
+
+  return { catalog, loading, error }
+}
 
 /**
  * Prefetches a single exercise's male/female 3D clips, skins, rigs, and equipment
@@ -330,28 +395,30 @@ export async function prefetchExercise3DAssets(
     const rigs = new Set<string>()
     const equipment = new Set<string>()
 
-    for (const resp of [maleResp, femaleResp]) {
-      if (!resp) continue
-      try {
-        const clip = readClip(await resp.clone().arrayBuffer())
-        const h = clip.header
-        if (h.rig) rigs.add(h.rig)
-        if (h.prop) equipment.add(h.prop)
-        if (h.stationary) equipment.add(h.stationary)
-        if (h.pieces) {
-          for (const piece of h.pieces) {
-            if (piece[0]) equipment.add(piece[0])
+    await Promise.all(
+      [maleResp, femaleResp].map(async (resp) => {
+        if (!resp) return
+        try {
+          const clip = readClip(await resp.clone().arrayBuffer())
+          const h = clip.header
+          if (h.rig) rigs.add(h.rig)
+          if (h.prop) equipment.add(h.prop)
+          if (h.stationary) equipment.add(h.stationary)
+          if (h.pieces) {
+            for (const piece of h.pieces) {
+              if (piece[0]) equipment.add(piece[0])
+            }
           }
-        }
-        if (h.rigid) {
-          for (const name of h.rigid) {
-            if (name) equipment.add(name)
+          if (h.rigid) {
+            for (const name of h.rigid) {
+              if (name) equipment.add(name)
+            }
           }
+        } catch {
+          // Ignore malformed clip header during best-effort prefetch
         }
-      } catch {
-        // Ignore malformed clip header during best-effort prefetch
-      }
-    }
+      }),
+    )
 
     const extraUrls: string[] = []
     for (const rig of rigs) {
@@ -363,6 +430,6 @@ export async function prefetchExercise3DAssets(
 
     await Promise.all(extraUrls.map((url) => cacheUrl(url)))
   } catch {
-    // Best-effort offline cache; never block adding an exercise
+    // Non-fatal best-effort offline prefetch
   }
 }

@@ -1,5 +1,4 @@
-use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use eframe::egui::{self, CornerRadius, FontId, Pos2, Sense, Shape, Stroke};
 
@@ -8,7 +7,7 @@ use crate::nutrition::{
     fmt_thousands, format_duration_clock, format_relative_date, today_iso_date,
 };
 use crate::progression::{clamp_kg, fmt_kg};
-use crate::records::{estimate_one_rep_max_kg, evaluate_session_prs, ExerciseRecordSummary};
+use crate::records::{estimate_one_rep_max_kg, ExerciseRecordSummary};
 use crate::storage::{
     clear_sample_history, export_backup_json, export_nutrition_csv, export_workouts_csv,
     import_backup_json,
@@ -37,41 +36,27 @@ impl IronPulseApp {
         );
         ui.add_space(10.0);
 
-        let mut completed_sessions: Vec<WorkoutSession> = self
-            .state
-            .sessions
-            .iter()
-            .filter(|s| s.completed_at.is_some())
-            .cloned()
-            .collect();
-        completed_sessions.sort_by_key(|s| Reverse(s.started_at));
-
-        let sets_by_session = self.derived.sets_by_session.clone();
-        let records = self.derived.records.clone();
-
-        let mut total_vol_kg = 0.0_f64;
-        let mut active_days = HashSet::new();
-        for sess in &completed_sessions {
-            active_days.insert(sess.date.clone());
-            if let Some(list) = sets_by_session.get(&sess.id) {
-                for st in list {
-                    if st.completed {
-                        total_vol_kg += clamp_kg(st.weight_kg) * st.reps as f64;
-                    }
-                }
-            }
-        }
-
         let col_w = ((ui.available_width() - 20.0) / 3.0).max(120.0);
         ui.horizontal(|ui| {
             for (lbl, val, col) in [
-                ("Workouts", completed_sessions.len().to_string(), TEXT_PRIMARY),
+                (
+                    "Workouts",
+                    self.derived.completed_sessions_desc.len().to_string(),
+                    TEXT_PRIMARY,
+                ),
                 (
                     "Total Volume",
-                    format!("{} kg", fmt_thousands(total_vol_kg.round() as i64)),
+                    format!(
+                        "{} kg",
+                        fmt_thousands(self.derived.total_volume_kg.round() as i64)
+                    ),
                     EMERALD,
                 ),
-                ("Active Days", active_days.len().to_string(), AMBER),
+                (
+                    "Active Days",
+                    self.derived.active_days_count.to_string(),
+                    AMBER,
+                ),
             ] {
                 theme::card_frame().show(ui, |ui| {
                     ui.set_min_width(col_w - 28.0);
@@ -87,49 +72,46 @@ impl IronPulseApp {
             .state
             .exercises
             .iter()
-            .filter(|e| records.contains_key(&e.id))
+            .filter(|e| self.derived.records.contains_key(&e.id))
             .cloned()
             .collect();
 
         if !ex_with_history.is_empty() {
-            self.render_progression_chart(
+            let derived = &self.derived;
+            let history_ui = &mut self.history_ui;
+            Self::render_progression_chart_borrowed(
                 ui,
+                history_ui,
                 &ex_with_history,
-                &completed_sessions,
-                &sets_by_session,
-                &records,
+                &derived.completed_sessions_desc,
+                &derived.sets_by_session,
+                &derived.records,
             );
             ui.add_space(12.0);
         }
 
-        self.render_backup_transfer_card(ui, &completed_sessions);
+        let completed_count = self.derived.completed_sessions_desc.len();
+        self.render_backup_transfer_card(ui, completed_count);
 
         ui.add_space(12.0);
         ui.label(
-            egui::RichText::new(format!("Completed Sessions ({})", completed_sessions.len()))
+            egui::RichText::new(format!("Completed Sessions ({completed_count})"))
                 .size(16.0)
                 .strong(),
         );
         ui.add_space(6.0);
 
-        let ex_refs: HashMap<&str, &Exercise> = self
-            .state
-            .exercises
-            .iter()
-            .map(|e| (e.id.as_str(), e))
-            .collect();
         let mut delete_session_id: Option<String> = None;
 
-        for sess in &completed_sessions {
-            let sess_sets = sets_by_session.get(&sess.id).cloned().unwrap_or_default();
-            let pr_res = evaluate_session_prs(
-                sess.started_at,
-                &sess_sets,
-                &self.state.sessions,
-                &self.state.sets,
-                &ex_refs,
-                Some(&sess.id),
-            );
+        for sess in &self.derived.completed_sessions_desc {
+            let sess_sets = self
+                .derived
+                .sets_by_session
+                .get(&sess.id)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let pr_res = self.derived.pr_by_session.get(&sess.id);
+            let highlight_count = pr_res.map_or(0, |r| r.highlights.len());
             let dur_sec = sess
                 .completed_at
                 .map(|c| ((c - sess.started_at) / 1000).max(0))
@@ -148,10 +130,10 @@ impl IronPulseApp {
                             if sess.is_sample == Some(true) {
                                 theme::badge_chip(ui, "Sample", BG_INSET, TEXT_MUTED);
                             }
-                            if !pr_res.highlights.is_empty() {
+                            if highlight_count > 0 {
                                 theme::badge_chip(
                                     ui,
-                                    &format!("{} PR", pr_res.highlights.len()),
+                                    &format!("{highlight_count} PR"),
                                     AMBER_SOFT,
                                     AMBER,
                                 );
@@ -189,24 +171,29 @@ impl IronPulseApp {
                     });
                 });
 
-                let mut grouped: Vec<(String, Vec<WorkoutSet>)> = Vec::new();
-                for s in &sess_sets {
+                let mut grouped: Vec<(&str, Vec<&WorkoutSet>)> = Vec::new();
+                for s in sess_sets {
                     if !s.completed {
                         continue;
                     }
-                    if let Some((_, list)) = grouped.iter_mut().find(|(id, _)| id == &s.exercise_id)
+                    if let Some((_, list)) = grouped
+                        .iter_mut()
+                        .find(|(id, _)| *id == s.exercise_id.as_str())
                     {
-                        list.push(s.clone());
+                        list.push(s);
                     } else {
-                        grouped.push((s.exercise_id.clone(), vec![s.clone()]));
+                        grouped.push((s.exercise_id.as_str(), vec![s]));
                     }
                 }
                 for (ex_id, mut list) in grouped {
                     list.sort_by_key(|s| s.set_number);
-                    let ex_name = ex_refs
-                        .get(ex_id.as_str())
+                    let ex_name = self
+                        .derived
+                        .exercise_index
+                        .get(ex_id)
+                        .and_then(|&idx| self.state.exercises.get(idx))
                         .map(|e| e.name.as_str())
-                        .unwrap_or(&ex_id);
+                        .unwrap_or(ex_id);
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
                             egui::RichText::new(format!("{ex_name}:"))
@@ -215,7 +202,7 @@ impl IronPulseApp {
                                 .size(13.0),
                         );
                         for st in list {
-                            let is_pr = pr_res.pr_by_set_id.contains_key(&st.id);
+                            let is_pr = pr_res.is_some_and(|r| r.pr_by_set_id.contains_key(&st.id));
                             let txt = if st.weight_kg > 0.0 {
                                 format!("{}kg×{}", fmt_kg(st.weight_kg), st.reps)
                             } else {
@@ -256,9 +243,11 @@ impl IronPulseApp {
     fn render_backup_transfer_card(
         &mut self,
         ui: &mut egui::Ui,
-        completed_sessions: &[WorkoutSession],
+        _completed_count: usize,
     ) {
-        let has_samples = completed_sessions
+        let has_samples = self
+            .derived
+            .completed_sessions_desc
             .iter()
             .any(|s| s.is_sample == Some(true) || s.id.starts_with("sample-session-"));
 
@@ -394,9 +383,9 @@ impl IronPulseApp {
         });
     }
 
-    fn render_progression_chart(
-        &mut self,
+    fn render_progression_chart_borrowed(
         ui: &mut egui::Ui,
+        history_ui: &mut super::state::HistoryUiState,
         ex_with_history: &[Exercise],
         completed_sessions: &[WorkoutSession],
         sets_by_session: &HashMap<String, Vec<WorkoutSet>>,
@@ -404,10 +393,10 @@ impl IronPulseApp {
     ) {
         let active_ex = ex_with_history
             .iter()
-            .find(|e| e.id == self.history_ui.chart_exercise_id)
+            .find(|e| e.id == history_ui.chart_exercise_id)
             .unwrap_or(&ex_with_history[0])
             .clone();
-        self.history_ui.chart_exercise_id = active_ex.id.clone();
+        history_ui.chart_exercise_id = active_ex.id.clone();
 
         #[derive(Clone)]
         struct Pt {
@@ -483,21 +472,21 @@ impl IronPulseApp {
             && points.iter().all(|p| p.top_kg == 0.0);
         if is_bw_only
             && !matches!(
-                self.history_ui.chart_metric,
+                history_ui.chart_metric,
                 ChartMetric::MaxReps | ChartMetric::TotalReps
             )
         {
-            self.history_ui.chart_metric = ChartMetric::MaxReps;
+            history_ui.chart_metric = ChartMetric::MaxReps;
         } else if !is_bw_only
             && matches!(
-                self.history_ui.chart_metric,
+                history_ui.chart_metric,
                 ChartMetric::MaxReps | ChartMetric::TotalReps
             )
         {
-            self.history_ui.chart_metric = ChartMetric::TopKg;
+            history_ui.chart_metric = ChartMetric::TopKg;
         }
 
-        let visible: Vec<Pt> = match self.history_ui.chart_range {
+        let visible: Vec<Pt> = match history_ui.chart_range {
             RangePreset::Last5 => {
                 let start = points.len().saturating_sub(5);
                 points[start..].to_vec()
@@ -509,7 +498,7 @@ impl IronPulseApp {
             RangePreset::All => points,
         };
 
-        let chart_metric = self.history_ui.chart_metric;
+        let chart_metric = history_ui.chart_metric;
         let val_of = move |p: &Pt| -> f64 {
             match chart_metric {
                 ChartMetric::TopKg => p.top_kg,
@@ -555,8 +544,8 @@ impl IronPulseApp {
             ui.horizontal_wrapped(|ui| {
                 for ex in ex_with_history {
                     if theme::pill_btn(ui, &ex.name, ex.id == active_ex.id).clicked() {
-                        self.history_ui.chart_exercise_id = ex.id.clone();
-                        self.history_ui.chart_selected_session_id = None;
+                        history_ui.chart_exercise_id = ex.id.clone();
+                        history_ui.chart_selected_session_id = None;
                     }
                 }
             });
@@ -568,8 +557,8 @@ impl IronPulseApp {
                         (ChartMetric::MaxReps, "Best Set Reps"),
                         (ChartMetric::TotalReps, "Total Reps"),
                     ] {
-                        if theme::pill_btn(ui, lbl, self.history_ui.chart_metric == m).clicked() {
-                            self.history_ui.chart_metric = m;
+                        if theme::pill_btn(ui, lbl, history_ui.chart_metric == m).clicked() {
+                            history_ui.chart_metric = m;
                         }
                     }
                 } else {
@@ -578,8 +567,8 @@ impl IronPulseApp {
                         (ChartMetric::Est1Rm, "Est. 1RM (kg)"),
                         (ChartMetric::VolumeKg, "Volume (kg)"),
                     ] {
-                        if theme::pill_btn(ui, lbl, self.history_ui.chart_metric == m).clicked() {
-                            self.history_ui.chart_metric = m;
+                        if theme::pill_btn(ui, lbl, history_ui.chart_metric == m).clicked() {
+                            history_ui.chart_metric = m;
                         }
                     }
                 }
@@ -589,8 +578,8 @@ impl IronPulseApp {
                     (RangePreset::Last10, "Last 10"),
                     (RangePreset::All, "All"),
                 ] {
-                    if theme::pill_btn(ui, lbl, self.history_ui.chart_range == r).clicked() {
-                        self.history_ui.chart_range = r;
+                    if theme::pill_btn(ui, lbl, history_ui.chart_range == r).clicked() {
+                        history_ui.chart_range = r;
                     }
                 }
             });
@@ -659,13 +648,12 @@ impl IronPulseApp {
                         .iter()
                         .min_by(|a, b| a.0.distance(pointer).total_cmp(&b.0.distance(pointer)))
                     {
-                        self.history_ui.chart_selected_session_id = Some(p.session_id.clone());
+                        history_ui.chart_selected_session_id = Some(p.session_id.clone());
                     }
                 }
             }
 
-            let focused_id = self
-                .history_ui
+            let focused_id = history_ui
                 .chart_selected_session_id
                 .as_deref()
                 .filter(|id| visible.iter().any(|p| &p.session_id == id))

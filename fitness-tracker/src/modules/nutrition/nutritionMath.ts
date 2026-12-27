@@ -102,7 +102,7 @@ export function summarizeDailyNutrition(
 }
 
 export function shiftISODate(dateStr: ISODateString, deltaDays: number): ISODateString {
-  const [year, month, day] = dateStr.split('-').map(Number)
+  const [year = 1970, month = 1, day = 1] = dateStr.split('-').map(Number)
   const shifted = new Date(year, month - 1, day + deltaDays)
   return toISODate(shifted.getTime())
 }

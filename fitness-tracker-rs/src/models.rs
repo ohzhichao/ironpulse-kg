@@ -358,11 +358,26 @@ pub struct ActiveWorkoutDraft {
     pub exercises: Vec<ActiveDraftExercise>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum WeightUnit {
+    #[default]
+    #[serde(rename = "kg")]
+    Kg,
+}
+
+impl WeightUnit {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            WeightUnit::Kg => "kg",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UserPreferences {
     pub id: String,
-    pub unit: String,
+    pub unit: WeightUnit,
     pub default_barbell_kg: f64,
     pub auto_start_rest_timer: bool,
 }
@@ -371,7 +386,7 @@ impl Default for UserPreferences {
     fn default() -> Self {
         Self {
             id: "prefs".to_string(),
-            unit: "kg".to_string(),
+            unit: WeightUnit::Kg,
             default_barbell_kg: 20.0,
             auto_start_rest_timer: true,
         }
@@ -538,7 +553,7 @@ pub struct BackupPayload {
     #[serde(deserialize_with = "de_u32_or_f64")]
     pub version: u32,
     pub exported_at: String,
-    pub unit: String,
+    pub unit: WeightUnit,
     pub data: BackupData,
 }
 

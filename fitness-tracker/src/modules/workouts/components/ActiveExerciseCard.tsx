@@ -17,7 +17,7 @@ interface ActiveExerciseCardProps {
   exercise: Exercise
   sets: WorkoutSet[]
   activeSet: WorkoutSet
-  suggestion?: ProgressionSuggestion
+  suggestion?: ProgressionSuggestion | undefined
   nextVariationName?: string
   prBySetId: Record<string, SetPRBadge>
   isMediaOpen: boolean

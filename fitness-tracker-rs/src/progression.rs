@@ -119,14 +119,66 @@ fn format_set_summary(sets: &[&WorkoutSet]) -> String {
     }
 }
 
+pub fn calculate_all_progression_suggestions(
+    exercises: &[Exercise],
+    completed_sessions: &[WorkoutSession],
+    all_sets: &[WorkoutSet],
+) -> HashMap<String, ProgressionSuggestion> {
+    let session_by_id: HashMap<&str, &WorkoutSession> = completed_sessions
+        .iter()
+        .filter(|s| s.completed_at.is_some())
+        .map(|s| (s.id.as_str(), s))
+        .collect();
+
+    let mut sets_by_ex_and_session: HashMap<&str, HashMap<&str, Vec<&WorkoutSet>>> = HashMap::new();
+    for s in all_sets {
+        if !s.completed || s.is_warmup.unwrap_or(false) || !session_by_id.contains_key(s.session_id.as_str()) {
+            continue;
+        }
+        sets_by_ex_and_session
+            .entry(s.exercise_id.as_str())
+            .or_default()
+            .entry(s.session_id.as_str())
+            .or_default()
+            .push(s);
+    }
+
+    let mut out = HashMap::with_capacity(exercises.len());
+    for ex in exercises {
+        let mut working_sessions: Vec<(&WorkoutSession, Vec<&WorkoutSet>)> =
+            if let Some(by_sess) = sets_by_ex_and_session.remove(ex.id.as_str()) {
+                by_sess
+                    .into_iter()
+                    .filter_map(|(sid, mut ex_sets)| {
+                        let session = *session_by_id.get(sid)?;
+                        if ex_sets.is_empty() {
+                            return None;
+                        }
+                        ex_sets.sort_by_key(|s| s.set_number);
+                        Some((session, ex_sets))
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+        working_sessions.sort_by(|a, b| {
+            b.0.date
+                .cmp(&a.0.date)
+                .then_with(|| b.0.started_at.cmp(&a.0.started_at))
+        });
+        out.insert(
+            ex.id.clone(),
+            compute_suggestion_from_working_sessions(ex, working_sessions),
+        );
+    }
+    out
+}
+
 pub fn calculate_progression_suggestion(
     exercise: &Exercise,
     completed_sessions: &[WorkoutSession],
     all_sets: &[WorkoutSet],
 ) -> ProgressionSuggestion {
-    let rule = &exercise.default_progression;
-    let target_sets = rule.target_sets.max(1) as usize;
-
     let mut sets_by_session: HashMap<&str, Vec<&WorkoutSet>> = HashMap::new();
     for s in all_sets {
         if s.exercise_id == exercise.id && s.completed && !s.is_warmup.unwrap_or(false) {
@@ -152,6 +204,16 @@ pub fn calculate_progression_suggestion(
             .cmp(&a.0.date)
             .then_with(|| b.0.started_at.cmp(&a.0.started_at))
     });
+
+    compute_suggestion_from_working_sessions(exercise, working_sessions)
+}
+
+fn compute_suggestion_from_working_sessions(
+    exercise: &Exercise,
+    working_sessions: Vec<(&WorkoutSession, Vec<&WorkoutSet>)>,
+) -> ProgressionSuggestion {
+    let rule = &exercise.default_progression;
+    let target_sets = rule.target_sets.max(1) as usize;
 
     if working_sessions.is_empty() {
         let start_kg = clamp_kg(rule.default_start_kg);

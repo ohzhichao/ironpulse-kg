@@ -41,10 +41,11 @@ export function useNutritionStore(): NutritionStoreState {
   const entriesByDate = useMemo(() => {
     const map: Record<string, NutritionEntry[]> = {}
     for (const entry of entries ?? []) {
-      if (!map[entry.date]) {
+      const existing = map[entry.date]
+      if (!existing) {
         map[entry.date] = [entry]
       } else {
-        map[entry.date].push(entry)
+        existing.push(entry)
       }
     }
     return map
@@ -125,7 +126,7 @@ export async function logCustomMacroEntry(
     id: `food-entry-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     date: input.date,
     mealSlot: input.mealSlot,
-    presetId,
+    ...(presetId ? { presetId } : {}),
     name: cleanName,
     portionLabel: '1 serving',
     servings: 1,

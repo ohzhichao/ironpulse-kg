@@ -2,7 +2,7 @@ import { Activity, X } from 'lucide-react'
 import type { RoutineTemplate } from '../modules/workouts/types'
 
 interface WorkoutConflictModalProps {
-  currentRoutineName?: string
+  currentRoutineName?: string | undefined
   pendingRoutine: RoutineTemplate
   onResumeCurrent: () => void
   onConfirmReplace: (routine: RoutineTemplate) => void
