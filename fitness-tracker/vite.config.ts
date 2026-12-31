@@ -10,8 +10,9 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'talktofit-data/catalog.json'],
+      includeAssets: ['talktofit-data/catalog.json'],
       manifest: {
+        id: base,
         name: 'IronPulse kg — Workout Tracker',
         short_name: 'IronPulse kg',
         description:
@@ -23,10 +24,28 @@ export default defineConfig({
         scope: base,
         icons: [
           {
+            src: 'icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: 'icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: 'icon-512-maskable.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+          {
             src: 'icon.svg',
             sizes: 'any',
             type: 'image/svg+xml',
-            purpose: 'any maskable',
+            purpose: 'any',
           },
         ],
       },
@@ -40,9 +59,12 @@ export default defineConfig({
             handler: 'CacheFirst',
             options: {
               cacheName: 'talktofit-3d-data',
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
               expiration: {
-                maxEntries: 200,
-                maxAgeSeconds: 60 * 60 * 24 * 30,
+                maxEntries: 500,
+                maxAgeSeconds: 60 * 60 * 24 * 90,
               },
             },
           },

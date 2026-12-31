@@ -100,6 +100,16 @@ export function verifyArchitectureContracts(opts: ArchitectureCheckOptions): {
     if (!cfg.includes('VITE_BASE_PATH')) violations.push('vite.config.ts must honor VITE_BASE_PATH')
     if (!cfg.includes('talktofit-data/**')) violations.push('vite.config.ts must ignore talktofit-data/** in precache globs')
   }
+  for (const icon of [
+    'public/icon-192.png',
+    'public/icon-512.png',
+    'public/icon-512-maskable.png',
+    'public/apple-touch-icon.png',
+  ]) {
+    if (!existsSync(join(rootDir, icon))) {
+      violations.push(`missing required phone PWA icon: ${icon}`)
+    }
+  }
   for (const lic of [
     'public/talktofit-data/TALKTOFIT-LICENSE.txt',
     'public/talktofit-data/PROVENANCE.md',
